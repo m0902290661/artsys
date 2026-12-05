@@ -19,9 +19,11 @@
         .container {
             text-align: center;
             background: #ffffff;
-            padding: 30px 40px;
+            padding: 32px 40px;
             border-radius: 12px;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            max-width: 90%;
+            box-sizing: border-box;
         }
         .spinner {
             width: 40px;
@@ -36,62 +38,99 @@
             to { transform: rotate(360deg); }
         }
         .msg {
-            font-size: 15px;
+            font-size: 16px;
             font-weight: 600;
-            color: #555;
+            color: #333;
         }
         .sub-msg {
             font-size: 13px;
-            color: #888;
+            color: #777;
             margin-top: 8px;
+        }
+        .btn-fallback {
+            display: none;
+            margin-top: 20px;
+            padding: 10px 24px;
+            background-color: #8c8cff;
+            color: #ffffff;
+            text-decoration: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background-color 0.2s;
+        }
+        .btn-fallback:hover {
+            background-color: #7373e6;
         }
     </style>
 </head>
 <body>
 
     <div class="container">
-        <div class="spinner"></div>
-        <div class="msg" id="status-text">已在新分頁開啟檔案...</div>
-        <div class="sub-msg" id="sub-text">本頁面將於流量統計完成後自動關閉</div>
+        <div class="spinner" id="spinner"></div>
+        <div class="msg" id="status-text">正在為您開啟檔案...</div>
+        <div class="sub-msg" id="sub-text">若未自動跳轉，請點擊下方按鈕</div>
+        <a id="manual-link" href="#" class="btn-fallback">立即前往檔案</a>
     </div>
 
     <script>
         // 請務必填寫完整的 GAS Web App 部署網址 (需為 /exec 結尾)
         const ANALYTICS_GAS_URL = "https://script.google.com/macros/s/AKfycby6ZD9E9kjVFVqCVhUc47TOO7AMFErkMxEXhUDFWgsRElWUjP-zb7AiAVvTWyOkFq3K/exec";
 
-        async function processRedirect() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const targetUrl = urlParams.get('url');
+        function extractTargetUrl() {
+            const search = window.location.search;
+            const urlKey = 'url=';
+            const urlIndex = search.indexOf(urlKey);
+            
+            if (urlIndex === -1) return null;
+
+            let rawUrl = search.substring(urlIndex + urlKey.length);
+            try {
+                // 若網址有經過 encodeURIComponent 編碼，先進行解碼
+                if (rawUrl.includes('%3A') || rawUrl.includes('%2F')) {
+                    rawUrl = decodeURIComponent(rawUrl);
+                }
+            } catch (e) {
+                console.warn("網址解碼異常，改用原始字串:", e);
+            }
+
+            return rawUrl.trim();
+        }
+
+        function processRedirect() {
+            let targetUrl = extractTargetUrl();
 
             if (!targetUrl) {
+                document.getElementById('spinner').style.display = 'none';
                 document.getElementById('status-text').innerText = "❌ 參數錯誤：未找到目標網址 (url missing)";
                 document.getElementById('sub-text').style.display = 'none';
                 return;
             }
 
-            // 1. 立即在新分頁開啟目標 Drive 檔案 (使用者完全不需要等待)
-            window.open(targetUrl, '_blank');
+            // 確保具備 http:// 或 https://，避免被視為相對路徑
+            if (!/^https?:\/\//i.test(targetUrl)) {
+                targetUrl = 'https://' + targetUrl;
+            }
 
-            // 2. 本頁面留在背景發送點擊流量紀錄
+            // 1. 綁定備援手動點擊按鈕（避免某些特殊環境擋掉自動跳轉）
+            const manualBtn = document.getElementById('manual-link');
+            manualBtn.href = targetUrl;
+            manualBtn.style.display = 'inline-block';
+
+            // 2. 背景發送流量統計（keepalive 確保頁面跳轉時請求仍能送達 GAS）
             const userAgent = encodeURIComponent(navigator.userAgent || '');
             const apiReqUrl = `${ANALYTICS_GAS_URL}?action=logAndGetUrl&targetUrl=${encodeURIComponent(targetUrl)}&ua=${userAgent}`;
 
-            try {
-                // 等待 GAS 試算表確實寫入成功
-                await fetch(apiReqUrl, { 
-                    method: 'GET',
-                    mode: 'no-cors'
-                });
-                
-                document.getElementById('status-text').innerText = "✅ 流量統計完成！";
-            } catch (err) {
-                console.error("流量記錄失敗:", err);
-            } finally {
-                // 3. 統計處理完成後，自動關閉目前的統計頁面
-                setTimeout(() => {
-                    window.close();
-                }, 500);
-            }
+            fetch(apiReqUrl, {
+                method: 'GET',
+                mode: 'no-cors',
+                keepalive: true
+            }).catch(err => console.error("流量記錄失敗:", err));
+
+            // 3. 延遲 300 毫秒確保請求發出後，於原視窗直接跳轉（不被瀏覽器擋彈窗）
+            setTimeout(() => {
+                window.location.replace(targetUrl);
+            }, 300);
         }
 
         document.addEventListener('DOMContentLoaded', processRedirect);
