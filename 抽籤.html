@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>抽籤輪盤</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --danger: #ef4444;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+            --border: #cbd5e1;
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .top-bar {
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 10px;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            border-radius: 6px;
+            padding: 8px 16px;
+            font-size: 15px;
+            font-weight: 500;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        #open-settings-btn {
+            background-color: #e2e8f0;
+            color: var(--text);
+        }
+
+        #open-settings-btn:hover {
+            background-color: #cbd5e1;
+        }
+
+        /* 輪盤區域 */
+        .wheel-wrapper {
+            position: relative;
+            width: 360px;
+            height: 360px;
+            margin: 20px 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .pointer {
+            position: absolute;
+            top: -14px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 14px solid transparent;
+            border-right: 14px solid transparent;
+            border-top: 28px solid var(--danger);
+            z-index: 10;
+            filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3));
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+            background: var(--card);
+        }
+
+        /* 控制區 */
+        .controls {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            margin-top: 10px;
+        }
+
+        .count-setting {
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0;
+        }
+
+        .count-setting input {
+            width: 65px;
+            padding: 6px 8px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 16px;
+            text-align: center;
+        }
+
+        #spin-btn {
+            background-color: var(--primary);
+            color: white;
+            font-size: 18px;
+            padding: 12px 36px;
+            border-radius: 999px;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+        }
+
+        #spin-btn:hover:not(:disabled) {
+            background-color: var(--primary-hover);
+        }
+
+        /* 結果顯示區 */
+        .result-box {
+            margin-top: 24px;
+            width: 100%;
+            max-width: 420px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px;
+            text-align: center;
+            min-height: 70px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .result-title {
+            font-size: 13px;
+            color: #64748b;
+            margin-bottom: 6px;
+        }
+
+        .result-list {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--primary);
+            word-break: break-word;
+        }
+
+        /* 對話框樣式 */
+        dialog {
+            border: none;
+            border-radius: 12px;
+            padding: 24px;
+            width: 90%;
+            max-width: 420px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+
+        dialog::backdrop {
+            background: rgba(15, 23, 42, 0.5);
+            backdrop-filter: blur(2px);
+        }
+
+        .dialog-header {
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        #close-dialog-btn {
+            background: transparent;
+            color: #64748b;
+            padding: 4px 8px;
+            font-size: 16px;
+        }
+
+        #close-dialog-btn:hover {
+            color: var(--text);
+            background: #f1f5f9;
+        }
+
+        dialog p {
+            margin: 8px 0;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 110px;
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            resize: vertical;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .save-btn {
+            background-color: var(--primary);
+            color: white;
+            width: 100%;
+            margin-bottom: 16px;
+        }
+
+        .save-btn:hover {
+            background-color: var(--primary-hover);
+        }
+
+        details {
+            border-top: 1px solid #e2e8f0;
+            padding-top: 12px;
+        }
+
+        summary {
+            cursor: pointer;
+            font-size: 13px;
+            color: #64748b;
+            user-select: none;
+        }
+
+        details div {
+            margin-top: 10px;
+        }
+
+        .hint {
+            font-size: 12px;
+            color: #64748b;
+            font-weight: normal;
+            margin-top: -4px;
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <button id="open-settings-btn">設定</button>
+    </div>
+
+    <dialog id="settings-dialog">
+        <div class="dialog-header">
+            <button id="close-dialog-btn" type="button">X</button>
+        </div>
+        <p>抽籤項目（換行多項目）</p>
+        <textarea id="items-input" placeholder="請輸入抽籤項目，每行一個..."></textarea>
+        <button id="save-items-btn" class="save-btn" type="button">save</button>
+        
+        <details>
+            <summary>進階</summary>
+            <div>
+                <p>暗樁（換行多項目）</p>
+                <p class="hint">設定後，抽獎時會優先抽出此清單中的項目（須存在於抽籤項目中）。</p>
+                <textarea id="rigged-input" placeholder="輸入必中項目，每行一個..."></textarea>
+                <button id="save-rigged-btn" class="save-btn" type="button">save</button>
+            </div>
+        </details>
+    </dialog>
+
+    <div class="wheel-wrapper">
+        <div class="pointer"></div>
+        <canvas id="wheel-canvas" width="500" height="500"></canvas>
+    </div>
+
+    <div class="controls">
+        <p class="count-setting">
+            一次抽<input type="number" id="draw-count" value="1" min="1" placeholder="1">個項目
+        </p>
+        <button id="spin-btn" type="button">抽獎！</button>
+    </div>
+
+    <div class="result-box">
+        <div class="result-title">抽籤結果</div>
+        <div class="result-list" id="result-display">尚未抽獎</div>
+    </div>
+
+    <script>
+        // 預設資料
+        const DEFAULT_ITEMS = [];
+        
+        let items = JSON.parse(localStorage.getItem('wheel_items')) || [...DEFAULT_ITEMS];
+        let riggedItems = JSON.parse(localStorage.getItem('wheel_rigged')) || [];
+        
+        let currentRotation = 0; // 目前輪盤角度（弧度）
+        let isSpinning = false;
+
+        // 顏色配置
+        const COLORS = [
+            '#3b82f6', '#10b981', '#f59e0b', '#ef4444', 
+            '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'
+        ];
+
+        // DOM 元素
+        const openSettingsBtn = document.getElementById('open-settings-btn');
+        const closeDialogBtn = document.getElementById('close-dialog-btn');
+        const settingsDialog = document.getElementById('settings-dialog');
+        const itemsInput = document.getElementById('items-input');
+        const saveItemsBtn = document.getElementById('save-items-btn');
+        const riggedInput = document.getElementById('rigged-input');
+        const saveRiggedBtn = document.getElementById('save-rigged-btn');
+        const canvas = document.getElementById('wheel-canvas');
+        const ctx = canvas.getContext('2d');
+        const drawCountInput = document.getElementById('draw-count');
+        const spinBtn = document.getElementById('spin-btn');
+        const resultDisplay = document.getElementById('result-display');
+
+        // 初始化介面資料
+        function init() {
+            itemsInput.value = items.join('\n');
+            riggedInput.value = riggedItems.join('\n');
+            drawWheel();
+        }
+
+        // 開啟與關閉設定視窗
+        openSettingsBtn.addEventListener('click', () => {
+            if (isSpinning) return;
+            itemsInput.value = items.join('\n');
+            riggedInput.value = riggedItems.join('\n');
+            settingsDialog.showModal();
+        });
+
+        closeDialogBtn.addEventListener('click', () => {
+            settingsDialog.close();
+        });
+
+        // 儲存一般抽籤項目
+        saveItemsBtn.addEventListener('click', () => {
+            const rawLines = itemsInput.value.split('\n').map(s => s.trim()).filter(s => s !== '');
+            if (rawLines.length < 2) {
+                alert('請至少輸入 2 個抽籤項目！');
+                return;
+            }
+            items = rawLines;
+            localStorage.setItem('wheel_items', JSON.stringify(items));
+            currentRotation = 0;
+            drawWheel();
+            alert('抽籤項目已儲存！');
+        });
+
+        // 儲存暗樁項目
+        saveRiggedBtn.addEventListener('click', () => {
+            const rawLines = riggedInput.value.split('\n').map(s => s.trim()).filter(s => s !== '');
+            riggedItems = rawLines;
+            localStorage.setItem('wheel_rigged', JSON.stringify(riggedItems));
+            alert('進階設定已儲存！');
+        });
+
+        // 繪製輪盤
+        function drawWheel() {
+            const width = canvas.width;
+            const height = canvas.height;
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const radius = width / 2 - 10;
+            const sliceCount = items.length;
+            const sliceAngle = (2 * Math.PI) / sliceCount;
+
+            ctx.clearRect(0, 0, width, height);
+
+            for (let i = 0; i < sliceCount; i++) {
+                const startAngle = currentRotation + i * sliceAngle;
+                const endAngle = startAngle + sliceAngle;
+
+                // 繪製扇形
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                ctx.closePath();
+                ctx.fillStyle = COLORS[i % COLORS.length];
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                // 繪製文字
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(startAngle + sliceAngle / 2);
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 20px "Microsoft JhengHei", sans-serif';
+                
+                // 文字過長截斷處理
+                let text = items[i];
+                if (text.length > 10) {
+                    text = text.substring(0, 9) + '...';
+                }
+                ctx.fillText(text, radius - 25, 7);
+                ctx.restore();
+            }
+
+            // 繪製中心圓點
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 24, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.stroke();
+        }
+
+        // 計算抽獎結果（整合暗樁與隨機抽選）
+        function determineWinners(count) {
+            let pool = [...items];
+            let winners = [];
+
+            // 篩選出存在於目前輪盤中的有效暗樁
+            let validRigged = riggedItems.filter(r => pool.includes(r));
+
+            for (let i = 0; i < count; i++) {
+                if (pool.length === 0) break;
+
+                let chosenItem = null;
+
+                if (validRigged.length > 0) {
+                    // 優先從有效暗樁中取出第一個
+                    chosenItem = validRigged.shift();
+                } else {
+                    // 正常隨機抽選
+                    const randIdx = Math.floor(Math.random() * pool.length);
+                    chosenItem = pool[randIdx];
+                }
+
+                winners.push(chosenItem);
+                // 從本輪候選池移除已抽中的項目（不重複抽出）
+                const removeIdx = pool.indexOf(chosenItem);
+                if (removeIdx > -1) {
+                    pool.splice(removeIdx, 1);
+                }
+            }
+
+            return winners;
+        }
+
+        // 執行轉盤動畫（對準第一個中獎項目）
+        function spinToTarget(targetItem, callback) {
+            const targetIndex = items.indexOf(targetItem);
+            const sliceCount = items.length;
+            const sliceAngle = (2 * Math.PI) / sliceCount;
+
+            // 指針位於正上方 (-Math.PI / 2 或 1.5 * Math.PI)
+            // 扇形中心角度為：currentRotation + targetIndex * sliceAngle + sliceAngle / 2
+            // 我們需要讓該中心角度最終停在 1.5 * Math.PI 的位置
+            const pointerAngle = 1.5 * Math.PI;
+            
+            // 加入一點扇形內的隨機偏移，讓指針看起來更自然（不每次都死板指在正中央）
+            const randomOffset = (Math.random() - 0.5) * (sliceAngle * 0.6);
+            const targetSectorCenter = targetIndex * sliceAngle + sliceAngle / 2 + randomOffset;
+
+            // 計算需要旋轉到的目標餘數角度
+            let desiredMod = (pointerAngle - targetSectorCenter) % (2 * Math.PI);
+            if (desiredMod < 0) desiredMod += 2 * Math.PI;
+
+            const currentMod = currentRotation % (2 * Math.PI);
+            let deltaAngle = desiredMod - currentMod;
+            if (deltaAngle < 0) deltaAngle += 2 * Math.PI;
+
+            // 額外多轉 6 圈增加刺激感
+            const extraSpins = 6 * 2 * Math.PI;
+            const totalRotation = deltaAngle + extraSpins;
+
+            const startRotation = currentRotation;
+            const duration = 3500; // 動畫時間 3.5 秒
+            const startTime = performance.now();
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+
+                // Ease-out cubic 減速曲線
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                currentRotation = startRotation + totalRotation * easeOut;
+
+                drawWheel();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    currentRotation = currentRotation % (2 * Math.PI);
+                    callback();
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // 抽獎按鈕事件
+        spinBtn.addEventListener('click', () => {
+            if (isSpinning) return;
+
+            let drawCount = parseInt(drawCountInput.value, 10);
+            if (isNaN(drawCount) || drawCount < 1) {
+                drawCount = 1;
+                drawCountInput.value = 1;
+            }
+
+            if (drawCount > items.length) {
+                alert(`一次最多只能抽 ${items.length} 個項目！`);
+                drawCountInput.value = items.length;
+                return;
+            }
+
+            isSpinning = true;
+            spinBtn.disabled = true;
+            openSettingsBtn.disabled = true;
+            resultDisplay.textContent = '抽獎中...';
+
+            const winners = determineWinners(drawCount);
+            
+            // 轉盤動畫對準第一位中獎者
+            spinToTarget(winners[0], () => {
+                isSpinning = false;
+                spinBtn.disabled = false;
+                openSettingsBtn.disabled = false;
+                resultDisplay.textContent = winners.join(' 、 ');
+            });
+        });
+
+        // 啟動初始化
+        init();
+    </script>
+</body>
+</html>
