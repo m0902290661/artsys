@@ -271,7 +271,7 @@
             <summary>進階</summary>
             <div>
                 <p>暗樁（換行多項目）</p>
-                <p class="hint">設定後，抽獎時會優先抽出此清單中的項目（須存在於抽籤項目中）。</p>
+                <p class="hint">設定後，抽獎時會優先從此清單中隨機抽出項目（須存在於抽籤項目中）。</p>
                 <textarea id="rigged-input" placeholder="輸入必中項目，每行一個..."></textarea>
                 <button id="save-rigged-btn" class="save-btn" type="button">save</button>
             </div>
@@ -374,9 +374,22 @@
             const centerY = height / 2;
             const radius = width / 2 - 10;
             const sliceCount = items.length;
-            const sliceAngle = (2 * Math.PI) / sliceCount;
 
             ctx.clearRect(0, 0, width, height);
+
+            if (sliceCount === 0) {
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fill();
+                ctx.fillStyle = '#64748b';
+                ctx.font = 'bold 20px "Microsoft JhengHei", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('請先點擊右上角「設定」新增項目', centerX, centerY + 7);
+                return;
+            }
+
+            const sliceAngle = (2 * Math.PI) / sliceCount;
 
             for (let i = 0; i < sliceCount; i++) {
                 const startAngle = currentRotation + i * sliceAngle;
@@ -420,13 +433,13 @@
             ctx.stroke();
         }
 
-        // 計算抽獎結果（整合暗樁與隨機抽選）
+        // 計算抽獎結果（整合隨機暗樁與一般隨機抽選）
         function determineWinners(count) {
             let pool = [...items];
             let winners = [];
 
-            // 篩選出存在於目前輪盤中的有效暗樁
-            let validRigged = riggedItems.filter(r => pool.includes(r));
+            // 篩選出存在於目前輪盤中的有效暗樁（去除重複項以確保隨機不重複）
+            let validRigged = [...new Set(riggedItems.filter(r => pool.includes(r)))];
 
             for (let i = 0; i < count; i++) {
                 if (pool.length === 0) break;
@@ -434,8 +447,9 @@
                 let chosenItem = null;
 
                 if (validRigged.length > 0) {
-                    // 優先從有效暗樁中取出第一個
-                    chosenItem = validRigged.shift();
+                    // 從有效暗樁清單中隨機抽出一個並移除
+                    const riggedRandIdx = Math.floor(Math.random() * validRigged.length);
+                    chosenItem = validRigged.splice(riggedRandIdx, 1)[0];
                 } else {
                     // 正常隨機抽選
                     const randIdx = Math.floor(Math.random() * pool.length);
@@ -460,11 +474,9 @@
             const sliceAngle = (2 * Math.PI) / sliceCount;
 
             // 指針位於正上方 (-Math.PI / 2 或 1.5 * Math.PI)
-            // 扇形中心角度為：currentRotation + targetIndex * sliceAngle + sliceAngle / 2
-            // 我們需要讓該中心角度最終停在 1.5 * Math.PI 的位置
             const pointerAngle = 1.5 * Math.PI;
             
-            // 加入一點扇形內的隨機偏移，讓指針看起來更自然（不每次都死板指在正中央）
+            // 加入一點扇形內的隨機偏移，讓指針看起來更自然
             const randomOffset = (Math.random() - 0.5) * (sliceAngle * 0.6);
             const targetSectorCenter = targetIndex * sliceAngle + sliceAngle / 2 + randomOffset;
 
@@ -508,6 +520,11 @@
         // 抽獎按鈕事件
         spinBtn.addEventListener('click', () => {
             if (isSpinning) return;
+
+            if (items.length < 2) {
+                alert('請先在設定中輸入至少 2 個抽籤項目！');
+                return;
+            }
 
             let drawCount = parseInt(drawCountInput.value, 10);
             if (isNaN(drawCount) || drawCount < 1) {
