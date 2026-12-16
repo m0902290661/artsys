@@ -60,7 +60,7 @@ header nav {
 
 /* 主容器 */
 .container {
-  max-width: 960px;
+  max-width: 75dvw;
   margin: 40px auto;
   padding: 0 20px;
 }

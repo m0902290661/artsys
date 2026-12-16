@@ -5,64 +5,260 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>管理員後台 - 弘明美術歷程系統</title>
   <link rel="stylesheet" href="style.css">
+  <!-- 引入 QR Code、PDF 與 CSV 解析套件 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+  <style>
+    /* 補充與 admin 風格一致的實用排版樣式 */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      border: 1.5px solid #000;
+      padding: 14px;
+      text-align: center;
+      background: #fff;
+    }
+    .stat-card .stat-label {
+      font-size: 13px;
+      color: #555;
+      margin-bottom: 4px;
+    }
+    .stat-card .stat-val {
+      font-size: 24px;
+      font-weight: 700;
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .filter-bar input,
+    .filter-bar select {
+      width: auto;
+      min-width: 140px;
+    }
+    .batch-bar {
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      border: 1.5px solid #000;
+      background: #f4f4f4;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .batch-bar.active {
+      display: flex;
+    }
+    .qr-preview-box {
+      display: none;
+      border: 1.5px solid #000;
+      padding: 16px;
+      margin-bottom: 16px;
+      max-width: 260px;
+      text-align: center;
+      background: #fff;
+    }
+    .qr-preview-box.active {
+      display: block;
+    }
+    .qr-preview-box img {
+      width: 160px;
+      height: 160px;
+      display: block;
+      margin: 10px auto;
+    }
+    /* PDF 匯出專用隱藏畫布 */
+    #pdf-render-card {
+      position: absolute;
+      left: -9999px;
+      top: -9999px;
+      width: 220px;
+      height: 240px;
+      background: #ffffff;
+      border: 1px dashed #666;
+      padding: 10px;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+      color: #000;
+      text-align: center;
+    }
+    #pdf-render-card .fname {
+      font-size: 11px;
+      font-weight: bold;
+      word-break: break-all;
+      margin: 4px 0;
+      max-height: 28px;
+      overflow: hidden;
+      line-height: 1.2;
+    }
+    #pdf-render-card .meta {
+      font-size: 10px;
+      color: #222;
+      line-height: 1.3;
+    }
+    .status-tag-missing { color: #c92a2a; font-weight: bold; }
+    .status-tag-rejected { color: #c92a2a; font-weight: bold; }
+    .status-tag-late { color: #d97706; font-weight: bold; }
+    .status-tag-active { color: #2b8a3e; font-weight: bold; }
+  </style>
 </head>
 <body>
+
+<!-- 隱藏的 PDF 卡片渲染容器 -->
+<div id="pdf-render-card">
+  <div id="card-qr-box"></div>
+  <div id="card-filename" class="fname">檔名載入中</div>
+  <div class="meta">
+    <div id="card-task" style="font-weight: bold;"></div>
+    <div id="card-user"></div>
+    <div id="card-club"></div>
+  </div>
+</div>
 
 <header>
   <div class="brand">弘明美術歷程管理後台</div>
   <nav>
     <a href="index.html">返回前台</a>
-    <a href="manage.html">完整管理員後台</a>
+    <a href="qrana.html">QRcode流量管理</a>
     <span id="adminInfo"></span>
   </nav>
 </header>
 
 <main class="container">
   <div class="tabs">
-    <button class="tab-btn active" data-tab="tabSubmissions">繳交紀錄與遲交解鎖</button>
+    <button class="tab-btn active" data-tab="tabSubmissions">繳交與缺交專案管理</button>
     <button class="tab-btn" data-tab="tabSchedules">時程項目管理</button>
     <button class="tab-btn" data-tab="tabAnnouncements">公告管理</button>
     <button class="tab-btn" data-tab="tabUsers">人員帳號管理</button>
     <button class="tab-btn" data-tab="tabReports">問題回報處理</button>
   </div>
 
-  <!-- 1. 繳交紀錄與遲交解鎖 -->
+  <!-- 1. 繳交與缺交專案管理 -->
   <section id="tabSubmissions" class="tab-panel">
-    <div class="box">
-      <div class="box-title">授予學生遲交解鎖權限（單次有效）</div>
-      <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-        <input type="text" id="unlockStudentId" placeholder="輸入學生學號" style="max-width: 220px;">
-        <select id="unlockTaskSelect" style="max-width: 300px;"></select>
-        <button type="button" id="grantUnlockBtn">授予解鎖</button>
+    <!-- 統計看板 -->
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-label">應繳總人數</div>
+        <div class="stat-val" id="statTotalCount">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">已有效繳交</div>
+        <div class="stat-val" id="statSubmittedCount" style="color: #2b8a3e;">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">缺交 / 退件人數</div>
+        <div class="stat-val" id="statMissingCount" style="color: #c92a2a;">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">專案繳交率</div>
+        <div class="stat-val" id="statRate" style="color: #d97706;">0%</div>
       </div>
     </div>
 
     <div class="box">
       <div class="box-title">
-        <span>全校繳交紀錄總表</span>
-        <button type="button" class="btn-outline btn-sm" onclick="loadAllSubmissions()">重新整理</button>
+        <span>全校繳交與缺交專案總表</span>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn-sm" onclick="exportBatchQrA4(false)">匯出篩選專案 QR Code (A4 PDF)</button>
+          <button type="button" class="btn-outline btn-sm" onclick="reloadAllProjectData()">重新整理</button>
+        </div>
       </div>
+
+      <!-- 篩選列 -->
+      <div class="filter-bar">
+        <select id="projTaskFilter">
+          <option value="">-- 全部專案項目 --</option>
+        </select>
+        <select id="projClassFilter">
+          <option value="">全部班級</option>
+        </select>
+        <select id="projClubFilter">
+          <option value="">全部社團</option>
+        </select>
+        <select id="projStatusFilter">
+          <option value="">全部狀態</option>
+          <option value="active">有效繳交</option>
+          <option value="late">補繳 (遲交)</option>
+          <option value="rejected">已退件</option>
+          <option value="missing">缺交 (未繳)</option>
+        </select>
+        <input type="text" id="projKeyword" placeholder="搜尋學號、姓名、檔名..." style="flex: 1;">
+      </div>
+
+      <!-- 批量操作列 -->
+      <div id="subBatchBar" class="batch-bar">
+        <span>已選取 <strong id="subSelectedCount">0</strong> 筆有效紀錄</span>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn-sm" onclick="exportBatchQrA4(true)">匯出選取項 QR Code</button>
+          <button type="button" class="btn-outline btn-sm" onclick="batchDeleteSubmissions()">批量刪除紀錄與雲端檔案</button>
+        </div>
+      </div>
+
+      <!-- 單筆 QR 預覽區塊 -->
+      <div id="qrPreviewBox" class="qr-preview-box">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <strong id="qrTitle" style="font-size: 13px; word-break: break-all;">檔案 QR Code</strong>
+          <button type="button" class="btn-outline btn-sm" style="padding: 2px 6px;" onclick="document.getElementById('qrPreviewBox').classList.remove('active')">✕</button>
+        </div>
+        <img id="qrImage" alt="QR Code">
+        <a id="qrLink" href="#" target="_blank" style="font-size: 13px; font-weight: bold;">在新分頁開啟轉址連結 ↗</a>
+      </div>
+
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
+              <th style="width: 36px; text-align: center;"><input type="checkbox" id="subCheckAll" onclick="toggleCheckAll('sub')"></th>
               <th>項目</th>
-              <th>班級 / 學號 / 姓名</th>
+              <th>班級 / 社團</th>
+              <th>學號 / 姓名</th>
               <th>檔案</th>
               <th>時間 / 狀態</th>
+              <th>退件備註</th>
               <th>管理操作</th>
             </tr>
           </thead>
-          <tbody id="adminSubBody"><tr><td colspan="5">載入中...</td></tr></tbody>
+          <tbody id="adminSubBody"><tr><td colspan="8">載入中...</td></tr></tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- 手動解鎖與進階設定 -->
+    <div class="box">
+      <div class="box-title">手動授予學生遲交解鎖權限（單次有效） & 進階操作</div>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+        <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+          <input type="text" id="unlockStudentId" placeholder="輸入學生學號" style="max-width: 200px;">
+          <select id="unlockTaskSelect" style="max-width: 280px;"></select>
+          <button type="button" id="grantUnlockBtn">授予解鎖</button>
+        </div>
+        <button type="button" class="btn-outline btn-sm" onclick="clearAllSubmissions()" style="color: #c92a2a; border-color: #c92a2a;">清空全校繳交紀錄</button>
       </div>
     </div>
   </section>
 
-  <!-- 2. 時程項目管理（支援夾帶附件） -->
+  <!-- 2. 時程項目管理（支援新增、編輯、附件與批量刪除） -->
   <section id="tabSchedules" class="tab-panel hidden">
     <div class="box">
-      <div class="box-title">新增歷程項目</div>
+      <div class="box-title">
+        <span id="schedFormTitle">新增歷程項目</span>
+        <button type="button" id="cancelEditSchedBtn" class="btn-outline btn-sm hidden" onclick="resetSchedForm()">取消編輯</button>
+      </div>
+      <input type="hidden" id="editSchedId" value="">
       <div class="form-group">
         <label>項目名稱</label>
         <input type="text" id="newSchedTask" placeholder="例如：高一上期末作品集">
@@ -78,22 +274,44 @@
       <div class="form-group">
         <label>夾帶項目附件（選填，上限 20MB，例如範本或說明檔）</label>
         <input type="file" id="newSchedFile" style="border: 1.5px solid #000; padding: 10px; width: 100%;">
+        <div id="currentSchedAttBox" class="hidden" style="margin-top: 8px; font-size: 13px;">
+          目前附件：<a id="currentSchedAttLink" href="#" target="_blank">檢視附件</a>
+          <label style="display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; cursor: pointer;">
+            <input type="checkbox" id="removeSchedAttCheck" style="width: auto;"> 移除目前附件
+          </label>
+        </div>
       </div>
-      <button type="button" id="addSchedBtn">新增時程</button>
+      <button type="button" id="saveSchedBtn">新增時程</button>
     </div>
 
     <div class="box">
-      <div class="box-title">現有時程列表</div>
+      <div class="box-title">
+        <span>現有時程列表</span>
+        <button type="button" class="btn-outline btn-sm" onclick="loadAdminSchedules()">重新整理</button>
+      </div>
+      <div id="schedBatchBar" class="batch-bar">
+        <span>已選取 <strong id="schedSelectedCount">0</strong> 項時程</span>
+        <button type="button" class="btn-outline btn-sm" onclick="batchDeleteSchedules()">批量刪除時程</button>
+      </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>項目</th><th>截止時間</th><th>備註</th><th>附件</th><th>操作</th></tr></thead>
+          <thead>
+            <tr>
+              <th style="width: 36px; text-align: center;"><input type="checkbox" id="schedCheckAll" onclick="toggleCheckAll('sched')"></th>
+              <th>項目</th>
+              <th>截止時間</th>
+              <th>備註</th>
+              <th>附件</th>
+              <th>操作</th>
+            </tr>
+          </thead>
           <tbody id="adminSchedBody"></tbody>
         </table>
       </div>
     </div>
   </section>
 
-  <!-- 3. 公告管理（支援夾帶附件與超連結） -->
+  <!-- 3. 公告管理（支援夾帶附件、超連結與批量刪除） -->
   <section id="tabAnnouncements" class="tab-panel hidden">
     <div class="box">
       <div class="box-title">發布新公告</div>
@@ -113,48 +331,144 @@
     </div>
 
     <div class="box">
-      <div class="box-title">已發布公告</div>
+      <div class="box-title">
+        <span>已發布公告</span>
+        <button type="button" class="btn-outline btn-sm" onclick="loadAdminAnnouncements()">重新整理</button>
+      </div>
+      <div id="annBatchBar" class="batch-bar">
+        <span>已選取 <strong id="annSelectedCount">0</strong> 則公告</span>
+        <button type="button" class="btn-outline btn-sm" onclick="batchDeleteAnnouncements()">批量刪除公告</button>
+      </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>發布時間</th><th>標題</th><th>內容</th><th>附件</th><th>操作</th></tr></thead>
+          <thead>
+            <tr>
+              <th style="width: 36px; text-align: center;"><input type="checkbox" id="annCheckAll" onclick="toggleCheckAll('ann')"></th>
+              <th>發布時間</th>
+              <th>標題</th>
+              <th>內容</th>
+              <th>附件</th>
+              <th>操作</th>
+            </tr>
+          </thead>
           <tbody id="adminAnnBody"></tbody>
         </table>
       </div>
     </div>
   </section>
 
-  <!-- 4. 人員帳號管理 -->
+  <!-- 4. 人員帳號管理（支援單筆新增/修改、CSV批量匯入、批量刪除） -->
   <section id="tabUsers" class="tab-panel hidden">
     <div class="box">
-      <div class="box-title">新增學生 / 管理員帳號</div>
+      <div class="box-title">
+        <span id="userFormTitle">新增學生 / 管理員帳號</span>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" id="cancelEditUserBtn" class="btn-outline btn-sm hidden" onclick="resetUserForm()">取消修改</button>
+          <button type="button" class="btn-outline btn-sm" onclick="document.getElementById('csvFileInput').click()">📁 批量 CSV 匯入</button>
+          <input type="file" id="csvFileInput" accept=".csv" class="hidden" onchange="handleCsvFile(this)">
+        </div>
+      </div>
+
+      <!-- CSV 匯入預覽區 -->
+      <div id="csvPreviewBox" class="hidden" style="border: 1.5px solid #000; padding: 14px; margin-bottom: 16px; background: #fafafa;">
+        <div style="font-weight: bold; margin-bottom: 6px;">CSV 匯入預覽（請確認表頭包含：學號、姓名、班級、社團、密碼；若學號重複將直接更新）</div>
+        <div class="table-wrap" style="max-height: 220px; overflow-y: auto; margin-bottom: 12px;">
+          <table>
+            <thead><tr><th>學號</th><th>姓名</th><th>班級</th><th>社團</th><th>密碼</th></tr></thead>
+            <tbody id="csvPreviewBody"></tbody>
+          </table>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" id="submitCsvBtn" onclick="submitCsvImport()">確認同步匯入雲端</button>
+          <button type="button" class="btn-outline" onclick="closeCsvPreview()">取消匯入</button>
+        </div>
+      </div>
+
+      <input type="hidden" id="editUserOriginalId" value="">
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px;">
         <input type="text" id="uId" placeholder="學號 (必填)">
         <input type="text" id="uName" placeholder="姓名 (必填)">
-        <input type="text" id="uClass" placeholder="班級 (填「管理員」具後台權限)">
-        <input type="text" id="uClub" placeholder="社團 (選填)">
-        <input type="text" id="uPwd" placeholder="預設密碼 (留空則需自行開通)">
+        <input type="text" id="uClass" list="classOptionsList" placeholder="班級 (填「管理員」具後台權限)">
+        <input type="text" id="uClub" list="clubOptionsList" placeholder="社團 (選填)">
+        <input type="text" id="uPwd" placeholder="預設密碼 (修改時留空不變)">
       </div>
-      <button type="button" id="addUserBtn">建立帳號</button>
+      <datalist id="classOptionsList"></datalist>
+      <datalist id="clubOptionsList"></datalist>
+      <button type="button" id="saveUserBtn">建立帳號</button>
     </div>
 
     <div class="box">
-      <div class="box-title">現有人員名單</div>
+      <div class="box-title">
+        <span>現有人員名單</span>
+        <button type="button" class="btn-outline btn-sm" onclick="loadAdminUsers()">重新整理</button>
+      </div>
+      <div class="filter-bar">
+        <input type="text" id="userKeyword" placeholder="搜尋學號、姓名、班級、社團..." style="flex: 1;">
+      </div>
+      <div id="userBatchBar" class="batch-bar">
+        <span>已選取 <strong id="userSelectedCount">0</strong> 個帳號</span>
+        <button type="button" class="btn-outline btn-sm" onclick="batchDeleteUsers()">批量刪除帳號</button>
+      </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>學號</th><th>姓名</th><th>班級</th><th>社團</th><th>開通狀態</th><th>操作</th></tr></thead>
+          <thead>
+            <tr>
+              <th style="width: 36px; text-align: center;"><input type="checkbox" id="userCheckAll" onclick="toggleCheckAll('user')"></th>
+              <th>學號</th>
+              <th>姓名</th>
+              <th>班級</th>
+              <th>社團</th>
+              <th>開通狀態</th>
+              <th>操作</th>
+            </tr>
+          </thead>
           <tbody id="adminUsersBody"></tbody>
         </table>
       </div>
     </div>
   </section>
 
-  <!-- 5. 問題回報處理 -->
+  <!-- 5. 問題回報處理（支援篩選與批量更新狀態） -->
   <section id="tabReports" class="tab-panel hidden">
     <div class="box">
-      <div class="box-title">學生問題回報列表</div>
+      <div class="box-title">
+        <span>學生問題回報列表</span>
+        <button type="button" class="btn-outline btn-sm" onclick="loadAdminReports()">重新整理</button>
+      </div>
+      <div class="filter-bar">
+        <select id="reportStatusFilter">
+          <option value="">全部狀態</option>
+          <option value="pending">待處理</option>
+          <option value="processing">處理中</option>
+          <option value="done">已結案</option>
+        </select>
+        <select id="reportTypeFilter">
+          <option value="">全部類型</option>
+        </select>
+        <input type="text" id="reportKeyword" placeholder="搜尋學號、姓名、主旨..." style="flex: 1;">
+      </div>
+      <div id="reportBatchBar" class="batch-bar">
+        <span>已選取 <strong id="reportSelectedCount">0</strong> 筆回報</span>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <select id="batchReportStatus" style="min-height: 32px; padding: 4px 8px;">
+            <option value="pending">設為：待處理</option>
+            <option value="processing">設為：處理中</option>
+            <option value="done">設為：已結案</option>
+          </select>
+          <button type="button" class="btn-sm" onclick="batchUpdateReportStatus()">批量更新狀態</button>
+        </div>
+      </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>時間 / 學生</th><th>類型 / 主旨</th><th>詳細說明</th><th>處理狀態</th></tr></thead>
+          <thead>
+            <tr>
+              <th style="width: 36px; text-align: center;"><input type="checkbox" id="reportCheckAll" onclick="toggleCheckAll('report')"></th>
+              <th>時間 / 學生</th>
+              <th>類型 / 主旨</th>
+              <th>詳細說明</th>
+              <th>處理狀態</th>
+            </tr>
+          </thead>
           <tbody id="adminReportsBody"></tbody>
         </table>
       </div>
@@ -164,6 +478,14 @@
 
 <script src="config.js"></script>
 <script>
+  let scheduleRows = [];
+  let submissionRows = [];
+  let announcementRows = [];
+  let userRows = [];
+  let reportRows = [];
+  let parsedCsvData = [];
+  let globalOptions = { classes: [], clubs: [] };
+
   window.addEventListener("DOMContentLoaded", async () => {
     if (!Auth.isAdmin()) {
       alert("權限不足，僅限管理員進入。");
@@ -173,59 +495,351 @@
     const u = Auth.getUser();
     document.getElementById("adminInfo").textContent = `管理員：${u.name}`;
 
+    // 頁籤切換
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
         document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
         btn.classList.add("active");
         document.getElementById(btn.dataset.tab).classList.remove("hidden");
+        if (btn.dataset.tab === "tabSubmissions") {
+          populateProjectFilters();
+          renderProjectView();
+        }
       });
     });
 
+    // 綁定即時篩選事件
+    ["projTaskFilter", "projClassFilter", "projClubFilter", "projStatusFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("change", renderProjectView);
+    });
+    document.getElementById("projKeyword").addEventListener("input", renderProjectView);
+    document.getElementById("userKeyword").addEventListener("input", renderAdminUsers);
+    ["reportStatusFilter", "reportTypeFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("change", renderAdminReports);
+    });
+    document.getElementById("reportKeyword").addEventListener("input", renderAdminReports);
+
+    // 並行載入所有初始資料
     await Promise.all([
-      loadAllSubmissions(),
+      loadSystemOptions(),
       loadAdminSchedules(),
-      loadAdminAnnouncements(),
       loadAdminUsers(),
+      loadAllSubmissions(),
+      loadAdminAnnouncements(),
       loadAdminReports()
     ]);
+
+    populateProjectFilters();
+    renderProjectView();
   });
 
-  // 1. 繳交紀錄與解鎖
-  async function loadAllSubmissions() {
-    const tbody = document.getElementById("adminSubBody");
-    const list = await apiGet("getSubmissions");
-    if (!Array.isArray(list) || list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5">尚無繳交紀錄</td></tr>';
-      return;
-    }
-    tbody.innerHTML = list.reverse().map(s => `
-      <tr>
-        <td>${s.task}</td>
-        <td>${s.className} / ${s.studentId} / ${s.studentName}</td>
-        <td>${s.url ? `<a href="${s.url}" target="_blank">${s.filename}</a>` : s.filename}</td>
-        <td>${formatDate(s.createdAt)}<br><span class="badge">${s.status}</span> ${s.rejectReason ? `(${s.rejectReason})` : ""}</td>
-        <td>
-          <button class="btn-outline btn-sm" onclick="rejectSub(${s.id})">退件</button>
-          <button class="btn-outline btn-sm" onclick="deleteSub(${s.id})">徹底刪除</button>
-        </td>
-      </tr>
-    `).join("");
+  // 載入班級與社團選項
+  async function loadSystemOptions() {
+    try {
+      const opts = await apiGet("getOptions");
+      if (opts) {
+        globalOptions.classes = opts.classes || [];
+        globalOptions.clubs = opts.clubs || [];
+        document.getElementById("classOptionsList").innerHTML = globalOptions.classes.map(c => `<option value="${c}">`).join("");
+        document.getElementById("clubOptionsList").innerHTML = globalOptions.clubs.map(c => `<option value="${c}">`).join("");
+      }
+    } catch (e) {}
   }
 
-  async function rejectSub(id) {
+  // 共用全選與批量工具列控制
+  function toggleCheckAll(type) {
+    const master = document.getElementById(`${type}CheckAll`);
+    document.querySelectorAll(`.${type}-checkbox`).forEach(cb => cb.checked = master.checked);
+    updateBatchBar(type);
+  }
+
+  function updateBatchBar(type) {
+    const selected = document.querySelectorAll(`.${type}-checkbox:checked`);
+    const countEl = document.getElementById(`${type}SelectedCount`);
+    const barEl = document.getElementById(`${type}BatchBar`);
+    if (countEl) countEl.textContent = selected.length;
+    if (barEl) barEl.classList.toggle("active", selected.length > 0);
+    const master = document.getElementById(`${type}CheckAll`);
+    const total = document.querySelectorAll(`.${type}-checkbox`);
+    if (master && total.length > 0) master.checked = (selected.length === total.length);
+  }
+
+  // ==========================================
+  // 1. 繳交與缺交專案管理
+  // ==========================================
+  async function loadAllSubmissions() {
+    const list = await apiGet("getSubmissions");
+    submissionRows = Array.isArray(list) ? list : [];
+  }
+
+  async function reloadAllProjectData() {
+    await Promise.all([loadAdminSchedules(), loadAdminUsers(), loadAllSubmissions()]);
+    populateProjectFilters();
+    renderProjectView();
+  }
+
+  function populateProjectFilters() {
+    const taskSel = document.getElementById("projTaskFilter");
+    const classSel = document.getElementById("projClassFilter");
+    const clubSel = document.getElementById("projClubFilter");
+
+    const curTask = taskSel.value;
+    const curClass = classSel.value;
+    const curClub = clubSel.value;
+
+    const classes = globalOptions.classes.length ? globalOptions.classes : [...new Set(userRows.map(u => u.className).filter(c => c && c !== "管理員"))];
+    const clubs = globalOptions.clubs.length ? globalOptions.clubs : [...new Set(userRows.map(u => u.club).filter(Boolean))];
+
+    taskSel.innerHTML = '<option value="">-- 全部專案項目 --</option>' + scheduleRows.map(s => `<option value="${s.task}">${s.task}</option>`).join("");
+    classSel.innerHTML = '<option value="">全部班級</option>' + classes.map(c => `<option value="${c}">${c}</option>`).join("");
+    clubSel.innerHTML = '<option value="">全部社團</option>' + clubs.map(c => `<option value="${c}">${c}</option>`).join("");
+
+    taskSel.value = curTask;
+    classSel.value = curClass;
+    clubSel.value = curClub;
+  }
+
+  function renderProjectView() {
+    const tbody = document.getElementById("adminSubBody");
+    const selectedTask = document.getElementById("projTaskFilter").value;
+    const selectedClass = document.getElementById("projClassFilter").value;
+    const selectedClub = document.getElementById("projClubFilter").value;
+    const selectedStatus = document.getElementById("projStatusFilter").value;
+    const kw = document.getElementById("projKeyword").value.trim().toLowerCase();
+
+    let targetUsers = userRows.filter(u => u.className !== "管理員");
+    if (selectedClass) targetUsers = targetUsers.filter(u => u.className === selectedClass);
+    if (selectedClub) targetUsers = targetUsers.filter(u => u.club === selectedClub);
+
+    const relevantSubs = submissionRows.filter(s => s.status !== "revoked" && (!selectedTask || s.task === selectedTask));
+
+    let combinedList = [];
+    let totalStudents = targetUsers.length;
+    let submittedCount = 0;
+    let missingCount = 0;
+
+    targetUsers.forEach(student => {
+      const stuSubs = relevantSubs.filter(s => String(s.studentId) === String(student.studentId));
+      if (stuSubs.length > 0) {
+        stuSubs.forEach(sub => {
+          const st = sub.status || "active";
+          if (st === "active" || st === "late") submittedCount++;
+          else missingCount++;
+
+          combinedList.push({
+            id: sub.id ?? null,
+            task: sub.task,
+            studentId: student.studentId,
+            studentName: student.name,
+            className: student.className,
+            club: student.club || "-",
+            filename: sub.filename || "",
+            url: sub.url || "",
+            createdAt: sub.createdAt || "",
+            status: st,
+            rejectReason: sub.rejectReason || ""
+          });
+        });
+      } else {
+        missingCount++;
+        combinedList.push({
+          id: null,
+          task: selectedTask || "未指定項目",
+          studentId: student.studentId,
+          studentName: student.name,
+          className: student.className,
+          club: student.club || "-",
+          filename: "-",
+          url: "",
+          createdAt: "",
+          status: "missing",
+          rejectReason: ""
+        });
+      }
+    });
+
+    const rate = totalStudents > 0 ? Math.round((submittedCount / totalStudents) * 100) : 0;
+    document.getElementById("statTotalCount").textContent = totalStudents;
+    document.getElementById("statSubmittedCount").textContent = submittedCount;
+    document.getElementById("statMissingCount").textContent = missingCount;
+    document.getElementById("statRate").textContent = `${rate}%`;
+
+    const displayRows = combinedList.filter(item => {
+      const text = `${item.task} ${item.studentId} ${item.studentName} ${item.className} ${item.club} ${item.filename}`.toLowerCase();
+      return text.includes(kw) && (!selectedStatus || item.status === selectedStatus);
+    });
+
+    if (displayRows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8">無符合條件的紀錄</td></tr>';
+      updateBatchBar("sub");
+      return;
+    }
+
+    tbody.innerHTML = displayRows.map(item => {
+      const statusHtml = item.status === "missing" ? '<span class="status-tag-missing">缺交</span>'
+        : item.status === "rejected" ? '<span class="status-tag-rejected">已退件</span>'
+        : item.status === "late" ? '<span class="status-tag-late">補繳 (遲交)</span>'
+        : '<span class="status-tag-active">有效繳交</span>';
+
+      return `
+        <tr>
+          <td style="text-align: center;">
+            ${item.id ? `<input type="checkbox" class="sub-checkbox" value="${item.id}" onclick="updateBatchBar('sub')">` : ""}
+          </td>
+          <td><strong>${item.task}</strong></td>
+          <td>${item.className}<br><small>${item.club}</small></td>
+          <td>${item.studentId}<br>${item.studentName}</td>
+          <td>${item.url ? `<a href="${item.url}" target="_blank">${item.filename}</a>` : item.filename}</td>
+          <td>${item.createdAt ? formatDate(item.createdAt) + "<br>" : ""}${statusHtml}</td>
+          <td>${item.rejectReason || "-"}</td>
+          <td>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              ${item.url ? `<button type="button" class="btn-outline btn-sm" onclick="showQrCode('${item.url}', '${item.filename}')">QR</button>` : ""}
+              ${item.id ? `<button type="button" class="btn-outline btn-sm" onclick="rejectSub('${item.id}', '${item.task}', '${item.studentId}')">退件</button>` : ""}
+              <button type="button" class="btn-outline btn-sm" onclick="quickUnlock('${item.studentId}', '${item.task}')">解鎖</button>
+              ${item.id ? `<button type="button" class="btn-outline btn-sm" onclick="deleteSub('${item.id}')">刪除</button>` : ""}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+    updateBatchBar("sub");
+  }
+
+  function showQrCode(driveUrl, filename) {
+    const box = document.getElementById("qrPreviewBox");
+    const redirectUrl = `${window.location.origin}/topdf.html?url=${encodeURIComponent(driveUrl)}`;
+    document.getElementById("qrTitle").textContent = filename;
+    document.getElementById("qrImage").src = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" + encodeURIComponent(redirectUrl);
+    document.getElementById("qrLink").href = redirectUrl;
+    box.classList.add("active");
+  }
+
+  function generateCardCanvasBase64(item) {
+    return new Promise(resolve => {
+      const qrBox = document.getElementById("card-qr-box");
+      qrBox.innerHTML = "";
+      const redirectUrl = `${window.location.origin}/topdf.html?url=${encodeURIComponent(item.url)}`;
+      new QRCode(qrBox, {
+        text: redirectUrl,
+        width: 110,
+        height: 110,
+        correctLevel: QRCode.CorrectLevel.M
+      });
+      document.getElementById("card-filename").textContent = item.filename || "";
+      document.getElementById("card-task").textContent = `【${item.task || "美術歷程"}】`;
+      document.getElementById("card-user").textContent = `${item.className || ""} ${item.studentName || ""} (${item.studentId || ""})`;
+      document.getElementById("card-club").textContent = item.club ? `社團：${item.club}` : "";
+
+      setTimeout(() => {
+        html2canvas(document.getElementById("pdf-render-card"), { scale: 2, useCORS: true })
+          .then(canvas => resolve(canvas.toDataURL("image/png")))
+          .catch(() => resolve(""));
+      }, 100);
+    });
+  }
+
+  async function exportBatchQrA4(selectedOnly) {
+    let list = submissionRows.filter(i => i.url && i.status !== "revoked");
+    const selectedTask = document.getElementById("projTaskFilter").value;
+    if (selectedTask) list = list.filter(i => i.task === selectedTask);
+
+    if (selectedOnly) {
+      const ids = Array.from(document.querySelectorAll(".sub-checkbox:checked")).map(cb => String(cb.value));
+      list = list.filter(i => ids.includes(String(i.id)));
+    }
+    if (!list.length) return alert("無符合篩選條件的有效檔案可匯出！");
+    if (!window.jspdf || !window.html2canvas || !window.QRCode) return alert("PDF 與繪圖套件載入中，請稍候再試。");
+
+    const userMap = {};
+    userRows.forEach(u => { userMap[String(u.studentId)] = u.club || ""; });
+    list.forEach(i => { if (!i.club && userMap[String(i.studentId)]) i.club = userMap[String(i.studentId)]; });
+
+    try {
+      const doc = new window.jspdf.jsPDF({ orientation: "p", unit: "mm", format: "a4" });
+      const cardW = 60, cardH = 65, cols = 3, rows = 4, perPage = 12;
+
+      for (let i = 0; i < list.length; i++) {
+        if (i > 0 && i % perPage === 0) doc.addPage();
+        const item = list[i];
+        const col = (i % perPage) % cols;
+        const row = Math.floor((i % perPage) / cols);
+        const x = 10 + col * (cardW + 5);
+        const y = 12 + row * (cardH + 5);
+
+        const imgData = await generateCardCanvasBase64(item);
+        if (imgData) doc.addImage(imgData, "PNG", x, y, cardW, cardH);
+      }
+
+      const taskLabel = selectedTask || "全部項目";
+      const classLabel = document.getElementById("projClassFilter").value || "全部班級";
+      doc.save(`美術歷程_QR碼_${classLabel}_${taskLabel}.pdf`);
+    } catch (e) {
+      alert("PDF 生成失敗：" + e.message);
+    }
+  }
+
+  async function rejectSub(id, taskName, studentId) {
     const reason = prompt("請輸入退件原因（將顯示給學生）：");
     if (reason === null) return;
+
+    const proj = scheduleRows.find(s => s.task === taskName);
+    const isOverdue = proj && proj.deadline ? (new Date() > new Date(proj.deadline)) : false;
+
     const res = await apiPost("rejectSubmission", { id, rejectReason: reason });
     alert(res.message);
-    if (res.success) loadAllSubmissions();
+    if (res.success) {
+      if (isOverdue && studentId && confirm(`項目【${taskName}】已超過截止時間，是否順便授予學生【${studentId}】單次補繳解鎖權限？`)) {
+        await quickUnlock(studentId, taskName, true);
+      }
+      await loadAllSubmissions();
+      renderProjectView();
+    }
+  }
+
+  async function quickUnlock(studentId, task, skipConfirm = false) {
+    if (!task || task === "未指定項目") return alert("請先在上方篩選器選定具體的「專案項目」再執行解鎖！");
+    if (!skipConfirm && !confirm(`確定要為學號【${studentId}】解鎖項目【${task}】的遲交補繳權限嗎？`)) return;
+    const res = await apiPost("addUnlock", { targetStudentId: studentId, task });
+    alert(res.message);
   }
 
   async function deleteSub(id) {
     if (!confirm("確定要徹底刪除此筆紀錄與雲端檔案嗎？")) return;
     const res = await apiPost("deleteSubmission", { id });
     alert(res.message);
-    if (res.success) loadAllSubmissions();
+    if (res.success) {
+      await loadAllSubmissions();
+      renderProjectView();
+    }
+  }
+
+  async function batchDeleteSubmissions() {
+    const selected = Array.from(document.querySelectorAll(".sub-checkbox:checked")).map(cb => cb.value).filter(Boolean);
+    if (!selected.length) return;
+    if (!confirm(`確定要徹底刪除選取的 ${selected.length} 筆紀錄與雲端檔案嗎？`)) return;
+
+    let successCount = 0;
+    for (const id of selected) {
+      const res = await apiPost("deleteSubmission", { id });
+      if (res && res.success) successCount++;
+    }
+    alert(`批量刪除完成，共刪除 ${successCount} 筆紀錄。`);
+    document.getElementById("subCheckAll").checked = false;
+    await loadAllSubmissions();
+    renderProjectView();
+  }
+
+  async function clearAllSubmissions() {
+    const pass = prompt("請輸入管理密碼以清空全校繳交紀錄（此操作不可逆）：");
+    if (!pass || !confirm("再次確認：確定要清空全校所有繳交紀錄嗎？")) return;
+    const res = await apiPost("clearSubmissions", { password: pass });
+    alert(res.message);
+    if (res.success) {
+      await loadAllSubmissions();
+      renderProjectView();
+    }
   }
 
   document.getElementById("grantUnlockBtn").addEventListener("click", async () => {
@@ -234,61 +848,125 @@
     if (!targetStudentId || !task) return alert("請填寫學號並選擇項目");
     const res = await apiPost("addUnlock", { targetStudentId, task });
     alert(res.message);
+    if (res.success) document.getElementById("unlockStudentId").value = "";
   });
 
-  // 2. 時程管理（含附件上傳）
+  // ==========================================
+  // 2. 時程管理（新增、編輯、附件、批量刪除）
+  // ==========================================
   async function loadAdminSchedules() {
     const list = await apiGet("getSchedule");
+    scheduleRows = Array.isArray(list) ? list : [];
     const tbody = document.getElementById("adminSchedBody");
     const unlockSel = document.getElementById("unlockTaskSelect");
     unlockSel.innerHTML = '<option value="">-- 選擇解鎖項目 --</option>';
 
-    tbody.innerHTML = list.map(s => {
+    tbody.innerHTML = scheduleRows.map((s, idx) => {
       unlockSel.innerHTML += `<option value="${s.task}">${s.task}</option>`;
       const attHtml = s.attachmentUrl
         ? `<a href="${s.attachmentUrl}" target="_blank">${s.attachmentName || "下載附件"}</a>`
         : "-";
       return `
         <tr>
+          <td style="text-align: center;"><input type="checkbox" class="sched-checkbox" value="${s.id}" onclick="updateBatchBar('sched')"></td>
           <td><strong>${s.task}</strong></td>
           <td>${formatDate(s.deadline)}</td>
           <td style="white-space: pre-wrap;">${linkifyText(s.note) || "-"}</td>
           <td>${attHtml}</td>
-          <td><button class="btn-outline btn-sm" onclick="delSched(${s.id})">刪除</button></td>
+          <td>
+            <div style="display: flex; gap: 6px;">
+              <button type="button" class="btn-outline btn-sm" onclick="editSched(${idx})">編輯</button>
+              <button type="button" class="btn-outline btn-sm" onclick="delSched('${s.id}')">刪除</button>
+            </div>
+          </td>
         </tr>
       `;
     }).join("");
+    updateBatchBar("sched");
   }
 
-  document.getElementById("addSchedBtn").addEventListener("click", async () => {
+  function editSched(index) {
+    const item = scheduleRows[index];
+    if (!item) return;
+    document.getElementById("schedFormTitle").textContent = "編輯歷程項目";
+    document.getElementById("cancelEditSchedBtn").classList.remove("hidden");
+    document.getElementById("saveSchedBtn").textContent = "儲存變更";
+    document.getElementById("editSchedId").value = item.id;
+    document.getElementById("newSchedTask").value = item.task || "";
+    document.getElementById("newSchedNote").value = item.note || "";
+    document.getElementById("newSchedFile").value = "";
+    document.getElementById("removeSchedAttCheck").checked = false;
+
+    if (item.deadline) {
+      const d = new Date(item.deadline);
+      if (!isNaN(d.getTime())) {
+        const tzOffset = d.getTimezoneOffset() * 60000;
+        document.getElementById("newSchedDeadline").value = new Date(d - tzOffset).toISOString().slice(0, 16);
+      }
+    }
+
+    const attBox = document.getElementById("currentSchedAttBox");
+    if (item.attachmentUrl) {
+      attBox.classList.remove("hidden");
+      const link = document.getElementById("currentSchedAttLink");
+      link.href = item.attachmentUrl;
+      link.textContent = item.attachmentName || "檢視目前附件";
+    } else {
+      attBox.classList.add("hidden");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function resetSchedForm() {
+    document.getElementById("schedFormTitle").textContent = "新增歷程項目";
+    document.getElementById("cancelEditSchedBtn").classList.add("hidden");
+    document.getElementById("saveSchedBtn").textContent = "新增時程";
+    document.getElementById("editSchedId").value = "";
+    document.getElementById("newSchedTask").value = "";
+    document.getElementById("newSchedDeadline").value = "";
+    document.getElementById("newSchedNote").value = "";
+    document.getElementById("newSchedFile").value = "";
+    document.getElementById("removeSchedAttCheck").checked = false;
+    document.getElementById("currentSchedAttBox").classList.add("hidden");
+  }
+
+  document.getElementById("saveSchedBtn").addEventListener("click", async () => {
+    const editId = document.getElementById("editSchedId").value;
     const task = document.getElementById("newSchedTask").value.trim();
     const deadline = document.getElementById("newSchedDeadline").value;
     const note = document.getElementById("newSchedNote").value.trim();
     const fileInput = document.getElementById("newSchedFile");
+    const removeAttachment = document.getElementById("removeSchedAttCheck").checked;
 
     if (!task || !deadline) return alert("請填寫項目名稱與截止時間");
 
-    const btn = document.getElementById("addSchedBtn");
+    const btn = document.getElementById("saveSchedBtn");
+    const origText = btn.textContent;
     btn.disabled = true;
     btn.textContent = "處理與上傳中...";
 
     try {
       const attachmentData = await readAttachmentFile(fileInput);
-      const payload = { task, deadline, note, ...(attachmentData || {}) };
-      const res = await apiPost("addSchedule", payload);
+      const payload = {
+        ...(editId ? { id: editId, removeAttachment: removeAttachment ? "true" : "false" } : {}),
+        task,
+        deadline,
+        note,
+        ...(attachmentData || {})
+      };
+      const action = editId ? "editSchedule" : "addSchedule";
+      const res = await apiPost(action, payload);
       alert(res.message);
       if (res.success) {
-        document.getElementById("newSchedTask").value = "";
-        document.getElementById("newSchedDeadline").value = "";
-        document.getElementById("newSchedNote").value = "";
-        fileInput.value = "";
+        resetSchedForm();
         await loadAdminSchedules();
+        populateProjectFilters();
       }
     } catch (err) {
-      alert(err.message || "新增時程失敗");
+      alert(err.message || "儲存時程失敗");
     } finally {
       btn.disabled = false;
-      btn.textContent = "新增時程";
+      btn.textContent = origText;
     }
   });
 
@@ -296,27 +974,46 @@
     if (!confirm("確定刪除此時程項目？（若有附件將一併移至雲端垃圾桶）")) return;
     const res = await apiPost("deleteSchedule", { id });
     alert(res.message);
-    if (res.success) loadAdminSchedules();
+    if (res.success) {
+      await loadAdminSchedules();
+      populateProjectFilters();
+    }
   }
 
-  // 3. 公告管理（含附件上傳與超連結自動識別）
+  async function batchDeleteSchedules() {
+    const selected = Array.from(document.querySelectorAll(".sched-checkbox:checked")).map(cb => cb.value);
+    if (!selected.length || !confirm(`確定刪除選取的 ${selected.length} 項時程嗎？`)) return;
+    for (const id of selected) {
+      await apiPost("deleteSchedule", { id });
+    }
+    document.getElementById("schedCheckAll").checked = false;
+    await loadAdminSchedules();
+    populateProjectFilters();
+  }
+
+  // ==========================================
+  // 3. 公告管理（新增、附件、超連結、批量刪除）
+  // ==========================================
   async function loadAdminAnnouncements() {
     const list = await apiGet("getAnnouncements");
+    announcementRows = Array.isArray(list) ? list : [];
     const tbody = document.getElementById("adminAnnBody");
-    tbody.innerHTML = list.map(a => {
+    tbody.innerHTML = announcementRows.map(a => {
       const attHtml = a.attachmentUrl
         ? `<a href="${a.attachmentUrl}" target="_blank">${a.attachmentName || "下載附件"}</a>`
         : "-";
       return `
         <tr>
+          <td style="text-align: center;"><input type="checkbox" class="ann-checkbox" value="${a.id}" onclick="updateBatchBar('ann')"></td>
           <td>${formatDate(a.createdAt)}</td>
           <td><strong>${a.title}</strong></td>
           <td style="white-space: pre-wrap;">${linkifyText(a.content)}</td>
           <td>${attHtml}</td>
-          <td><button class="btn-outline btn-sm" onclick="delAnn(${a.id})">刪除</button></td>
+          <td><button type="button" class="btn-outline btn-sm" onclick="delAnn('${a.id}')">刪除</button></td>
         </tr>
       `;
     }).join("");
+    updateBatchBar("ann");
   }
 
   document.getElementById("addAnnBtn").addEventListener("click", async () => {
@@ -356,53 +1053,254 @@
     if (res.success) loadAdminAnnouncements();
   }
 
-  // 4. 人員管理
-  async function loadAdminUsers() {
-    const list = await apiGet("getUsers");
-    const tbody = document.getElementById("adminUsersBody");
-    tbody.innerHTML = list.map(u => `
-      <tr>
-        <td>${u.studentId}</td>
-        <td>${u.name}</td>
-        <td>${u.className}</td>
-        <td>${u.club || "-"}</td>
-        <td>${u.password ? "已開通" : "未開通"}</td>
-        <td><button class="btn-outline btn-sm" onclick="delUser('${u.studentId}')">刪除</button></td>
-      </tr>
-    `).join("");
+  async function batchDeleteAnnouncements() {
+    const selected = Array.from(document.querySelectorAll(".ann-checkbox:checked")).map(cb => cb.value);
+    if (!selected.length || !confirm(`確定刪除選取的 ${selected.length} 則公告嗎？`)) return;
+    for (const id of selected) {
+      await apiPost("deleteAnnouncement", { id });
+    }
+    document.getElementById("annCheckAll").checked = false;
+    loadAdminAnnouncements();
   }
 
-  document.getElementById("addUserBtn").addEventListener("click", async () => {
+  // ==========================================
+  // 4. 人員帳號管理（新增、修改、CSV匯入、批量刪除）
+  // ==========================================
+  async function loadAdminUsers() {
+    const list = await apiGet("getUsers");
+    userRows = Array.isArray(list) ? list : [];
+    renderAdminUsers();
+  }
+
+  function renderAdminUsers() {
+    const tbody = document.getElementById("adminUsersBody");
+    const kw = document.getElementById("userKeyword").value.trim().toLowerCase();
+    const filtered = userRows.filter(u =>
+      `${u.studentId || ""} ${u.name || ""} ${u.className || ""} ${u.club || ""}`.toLowerCase().includes(kw)
+    );
+
+    tbody.innerHTML = filtered.map(u => {
+      const origIndex = userRows.findIndex(item => String(item.studentId) === String(u.studentId));
+      return `
+        <tr>
+          <td style="text-align: center;"><input type="checkbox" class="user-checkbox" value="${u.studentId}" onclick="updateBatchBar('user')"></td>
+          <td>${u.studentId}</td>
+          <td>${u.name}</td>
+          <td>${u.className}</td>
+          <td>${u.club || "-"}</td>
+          <td>${u.password ? "已開通" : "未開通"}</td>
+          <td>
+            <div style="display: flex; gap: 6px;">
+              <button type="button" class="btn-outline btn-sm" onclick="editUser(${origIndex})">修改</button>
+              <button type="button" class="btn-outline btn-sm" onclick="delUser('${u.studentId}')">刪除</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+    updateBatchBar("user");
+  }
+
+  function editUser(index) {
+    const u = userRows[index];
+    if (!u) return;
+    document.getElementById("userFormTitle").textContent = `修改帳號資料（${u.studentId}）`;
+    document.getElementById("cancelEditUserBtn").classList.remove("hidden");
+    document.getElementById("saveUserBtn").textContent = "儲存修改";
+    document.getElementById("editUserOriginalId").value = u.studentId;
+    document.getElementById("uId").value = u.studentId || "";
+    document.getElementById("uName").value = u.name || "";
+    document.getElementById("uClass").value = u.className || "";
+    document.getElementById("uClub").value = u.club || "";
+    document.getElementById("uPwd").value = "";
+    document.getElementById("uPwd").placeholder = "留空則維持原密碼";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function resetUserForm() {
+    document.getElementById("userFormTitle").textContent = "新增學生 / 管理員帳號";
+    document.getElementById("cancelEditUserBtn").classList.add("hidden");
+    document.getElementById("saveUserBtn").textContent = "建立帳號";
+    document.getElementById("editUserOriginalId").value = "";
+    document.getElementById("uId").value = "";
+    document.getElementById("uName").value = "";
+    document.getElementById("uClass").value = "";
+    document.getElementById("uClub").value = "";
+    document.getElementById("uPwd").value = "";
+    document.getElementById("uPwd").placeholder = "預設密碼 (留空則需自行開通)";
+  }
+
+  document.getElementById("saveUserBtn").addEventListener("click", async () => {
+    const origId = document.getElementById("editUserOriginalId").value;
     const payload = {
+      ...(origId ? { id: origId } : {}),
       newStudentId: document.getElementById("uId").value.trim(),
       name: document.getElementById("uName").value.trim(),
       className: document.getElementById("uClass").value.trim(),
       club: document.getElementById("uClub").value.trim(),
       password: document.getElementById("uPwd").value.trim()
     };
-    const res = await apiPost("addUser", payload);
+    if (!payload.newStudentId || !payload.name || !payload.className) {
+      return alert("學號、姓名與班級為必填欄位");
+    }
+    const action = origId ? "editUser" : "addUser";
+    const res = await apiPost(action, payload);
     alert(res.message);
-    if (res.success) loadAdminUsers();
+    if (res.success) {
+      resetUserForm();
+      await loadAdminUsers();
+      populateProjectFilters();
+    }
   });
 
   async function delUser(id) {
     if (!confirm(`確定刪除學號 ${id} 的帳號？`)) return;
     const res = await apiPost("deleteUser", { id });
     alert(res.message);
-    if (res.success) loadAdminUsers();
+    if (res.success) {
+      await loadAdminUsers();
+      populateProjectFilters();
+    }
   }
 
-  // 5. 問題回報
+  async function batchDeleteUsers() {
+    const selected = Array.from(document.querySelectorAll(".user-checkbox:checked")).map(cb => cb.value);
+    if (!selected.length || !confirm(`確定刪除選取的 ${selected.length} 個帳號嗎？此操作無法復原！`)) return;
+    for (const id of selected) {
+      await apiPost("deleteUser", { id });
+    }
+    document.getElementById("userCheckAll").checked = false;
+    await loadAdminUsers();
+    populateProjectFilters();
+  }
+
+  // CSV 批量匯入邏輯
+  function handleCsvFile(input) {
+    if (!input.files || !input.files.length) return;
+    Papa.parse(input.files[0], {
+      header: true,
+      skipEmptyLines: true,
+      encoding: "UTF-8",
+      complete: res => {
+        parsedCsvData = res.data.map(r => ({
+          studentId: String(r["學號"] || r["studentId"] || "").trim(),
+          name: String(r["姓名"] || r["name"] || "").trim(),
+          className: String(r["班級"] || r["className"] || "").trim(),
+          club: String(r["社團"] || r["club"] || "").trim(),
+          password: String(r["密碼"] || r["password"] || "").trim()
+        })).filter(u => u.studentId && u.name);
+
+        if (!parsedCsvData.length) {
+          alert("未找到有效資料，請確認 CSV 表頭包含「學號」與「姓名」。");
+          return;
+        }
+
+        document.getElementById("csvPreviewBody").innerHTML = parsedCsvData.map(i => `
+          <tr>
+            <td><strong>${i.studentId}</strong></td>
+            <td>${i.name}</td>
+            <td>${i.className}</td>
+            <td>${i.club || "-"}</td>
+            <td>${i.password ? "******" : "(留空/預設)"}</td>
+          </tr>
+        `).join("");
+        document.getElementById("csvPreviewBox").classList.remove("hidden");
+      }
+    });
+    input.value = "";
+  }
+
+  function closeCsvPreview() {
+    document.getElementById("csvPreviewBox").classList.add("hidden");
+    parsedCsvData = [];
+  }
+
+  async function submitCsvImport() {
+    if (!parsedCsvData.length || !confirm(`確定同步匯入 ${parsedCsvData.length} 筆帳號資料至雲端嗎？`)) return;
+    const btn = document.getElementById("submitCsvBtn");
+    btn.disabled = true;
+    btn.textContent = "同步匯入中...";
+
+    try {
+      for (const u of parsedCsvData) {
+        const exists = userRows.some(existing => String(existing.studentId) === String(u.studentId));
+        if (exists) {
+          await apiPost("editUser", {
+            id: u.studentId,
+            newStudentId: u.studentId,
+            name: u.name,
+            className: u.className,
+            club: u.club,
+            password: u.password
+          });
+        } else {
+          await apiPost("addUser", {
+            newStudentId: u.studentId,
+            name: u.name,
+            className: u.className,
+            club: u.club,
+            password: u.password || u.studentId
+          });
+        }
+      }
+      alert("CSV 帳號名單同步完成！");
+      closeCsvPreview();
+      await loadAdminUsers();
+      populateProjectFilters();
+    } catch (e) {
+      alert("匯入過程發生錯誤：" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "確認同步匯入雲端";
+    }
+  }
+
+  // ==========================================
+  // 5. 問題回報處理（篩選、單筆與批量更新）
+  // ==========================================
+  function getReportTypeLabel(t) {
+    return {
+      "password-reset": "密碼重設",
+      "login": "無法登入",
+      "upload": "檔案繳交",
+      "profile": "資料更正",
+      "system": "系統異常"
+    }[t] || t || "其他";
+  }
+
   async function loadAdminReports() {
     const list = await apiGet("getReports");
+    reportRows = Array.isArray(list) ? list : [];
+
+    const typeSel = document.getElementById("reportTypeFilter");
+    const curType = typeSel.value;
+    const types = [...new Set(reportRows.map(r => r.reportType).filter(Boolean))];
+    typeSel.innerHTML = '<option value="">全部類型</option>' + types.map(t => `<option value="${t}">${getReportTypeLabel(t)}</option>`).join("");
+    typeSel.value = types.includes(curType) ? curType : "";
+
+    renderAdminReports();
+  }
+
+  function renderAdminReports() {
     const tbody = document.getElementById("adminReportsBody");
-    tbody.innerHTML = list.reverse().map(r => `
+    const stFilter = document.getElementById("reportStatusFilter").value;
+    const tpFilter = document.getElementById("reportTypeFilter").value;
+    const kw = document.getElementById("reportKeyword").value.trim().toLowerCase();
+
+    const filtered = [...reportRows].reverse().filter(r => {
+      const st = r.status || "pending";
+      const text = `${r.studentId || ""} ${r.studentName || ""} ${r.subject || ""} ${r.description || ""}`.toLowerCase();
+      return (!stFilter || st === stFilter) && (!tpFilter || r.reportType === tpFilter) && text.includes(kw);
+    });
+
+    tbody.innerHTML = filtered.map(r => `
       <tr>
+        <td style="text-align: center;"><input type="checkbox" class="report-checkbox" value="${r.id}" onclick="updateBatchBar('report')"></td>
         <td>${formatDate(r.createdAt)}<br>${r.className} ${r.studentName} (${r.studentId})</td>
-        <td><strong>[${r.reportType}]</strong> ${r.subject}<br><small>聯絡：${r.contact || "無"}</small></td>
-        <td>${r.description}</td>
+        <td><strong>[${getReportTypeLabel(r.reportType)}]</strong> ${r.subject}<br><small>聯絡：${r.contact || "無"}</small></td>
+        <td style="white-space: pre-wrap;">${r.description}</td>
         <td>
-          <select onchange="updateReport(${r.id}, this.value)">
+          <select onchange="updateReport('${r.id}', this.value)">
             <option value="pending" ${r.status === "pending" ? "selected" : ""}>待處理</option>
             <option value="processing" ${r.status === "processing" ? "selected" : ""}>處理中</option>
             <option value="done" ${r.status === "done" ? "selected" : ""}>已結案</option>
@@ -410,12 +1308,24 @@
         </td>
       </tr>
     `).join("");
+    updateBatchBar("report");
   }
 
   async function updateReport(id, status) {
     const res = await apiPost("updateReportStatus", { id, status });
     if (res.success) loadAdminReports();
     else alert(res.message);
+  }
+
+  async function batchUpdateReportStatus() {
+    const selected = Array.from(document.querySelectorAll(".report-checkbox:checked")).map(cb => cb.value);
+    const status = document.getElementById("batchReportStatus").value;
+    if (!selected.length) return;
+    for (const id of selected) {
+      await apiPost("updateReportStatus", { id, status });
+    }
+    document.getElementById("reportCheckAll").checked = false;
+    loadAdminReports();
   }
 </script>
 </body>
