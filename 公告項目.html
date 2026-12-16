@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>公告項目 - 弘明美術歷程系統</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">弘明美術歷程繳交</div>
+  <nav>
+    <a href="index.html">← 返回繳交首頁</a>
+    <a href="帳號開通.html">帳號開通</a>
+  </nav>
+</header>
+
+<main class="container">
+  <section class="box">
+    <div class="box-title">最新系統公告</div>
+    <div id="announcementList">載入公告中...</div>
+  </section>
+
+  <section class="box">
+    <div class="box-title">歷程繳交時程表</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>項目名稱</th>
+            <th>截止期限</th>
+            <th>說明備註</th>
+            <th>相關附件</th>
+          </tr>
+        </thead>
+        <tbody id="scheduleTableBody">
+          <tr><td colspan="4">載入時程中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script>
+  window.addEventListener("DOMContentLoaded", async () => {
+    loadAnnouncements();
+    loadSchedules();
+  });
+
+  async function loadAnnouncements() {
+    const container = document.getElementById("announcementList");
+    try {
+      const list = await apiGet("getAnnouncements");
+      if (!Array.isArray(list) || list.length === 0) {
+        container.innerHTML = "<p>目前尚無公告事項。</p>";
+        return;
+      }
+      container.innerHTML = list.map(item => `
+        <article style="border-bottom: 1px solid #000; padding: 18px 0;">
+          <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+            <h3 style="font-size: 1.1rem; font-weight: 800;">${item.title}</h3>
+            <span style="font-size: 0.85rem; color: #555;">發布時間：${formatDate(item.createdAt)} ｜ 發布人：${item.author}</span>
+          </div>
+          <p style="white-space: pre-wrap; margin-bottom: 10px;">${item.content}</p>
+          ${item.attachmentUrl ? `<div><strong>附件：</strong><a href="${item.attachmentUrl}" target="_blank">${item.attachmentName || "點擊下載附件"}</a></div>` : ""}
+        </article>
+      `).join("");
+    } catch (e) {
+      container.innerHTML = "<p>公告載入失敗。</p>";
+    }
+  }
+
+  async function loadSchedules() {
+    const tbody = document.getElementById("scheduleTableBody");
+    try {
+      const list = await apiGet("getSchedule");
+      if (!Array.isArray(list) || list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4">目前尚無排定時程。</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(s => `
+        <tr>
+          <td><strong>${s.task}</strong></td>
+          <td>${formatDate(s.deadline)}</td>
+          <td>${s.note || "-"}</td>
+          <td>${s.attachmentUrl ? `<a href="${s.attachmentUrl}" target="_blank">${s.attachmentName || "下載"}</a>` : "-"}</td>
+        </tr>
+      `).join("");
+    } catch (e) {
+      tbody.innerHTML = '<tr><td colspan="4">時程載入失敗。</td></tr>';
+    }
+  }
+</script>
+</body>
+</html>

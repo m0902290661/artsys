@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>管理員後台 - 弘明美術歷程系統</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">弘明美術歷程管理後台</div>
+  <nav>
+    <a href="index.html">返回前台</a>
+    <span id="adminInfo"></span>
+  </nav>
+</header>
+
+<main class="container">
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="tabSubmissions">繳交紀錄與遲交解鎖</button>
+    <button class="tab-btn" data-tab="tabSchedules">時程項目管理</button>
+    <button class="tab-btn" data-tab="tabAnnouncements">公告管理</button>
+    <button class="tab-btn" data-tab="tabUsers">人員帳號管理</button>
+    <button class="tab-btn" data-tab="tabReports">問題回報處理</button>
+  </div>
+
+  <!-- 1. 繳交紀錄與遲交解鎖 -->
+  <section id="tabSubmissions" class="tab-panel">
+    <div class="box">
+      <div class="box-title">授予學生遲交解鎖權限（單次有效）</div>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+        <input type="text" id="unlockStudentId" placeholder="輸入學生學號" style="max-width: 220px;">
+        <select id="unlockTaskSelect" style="max-width: 300px;"></select>
+        <button type="button" id="grantUnlockBtn">授予解鎖</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="box-title">
+        <span>全校繳交紀錄總表</span>
+        <button type="button" class="btn-outline btn-sm" onclick="loadAllSubmissions()">重新整理</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>項目</th>
+              <th>班級 / 學號 / 姓名</th>
+              <th>檔案</th>
+              <th>時間 / 狀態</th>
+              <th>管理操作</th>
+            </tr>
+          </thead>
+          <tbody id="adminSubBody"><tr><td colspan="5">載入中...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 時程項目管理 -->
+  <section id="tabSchedules" class="tab-panel hidden">
+    <div class="box">
+      <div class="box-title">新增歷程項目</div>
+      <div class="form-group">
+        <label>項目名稱</label>
+        <input type="text" id="newSchedTask" placeholder="例如：高一上期末作品集">
+      </div>
+      <div class="form-group">
+        <label>截止日期時間</label>
+        <input type="datetime-local" id="newSchedDeadline">
+      </div>
+      <div class="form-group">
+        <label>備註說明</label>
+        <input type="text" id="newSchedNote" placeholder="選填">
+      </div>
+      <button type="button" id="addSchedBtn">新增時程</button>
+    </div>
+
+    <div class="box">
+      <div class="box-title">現有時程列表</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>項目</th><th>截止時間</th><th>備註</th><th>操作</th></tr></thead>
+          <tbody id="adminSchedBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 公告管理 -->
+  <section id="tabAnnouncements" class="tab-panel hidden">
+    <div class="box">
+      <div class="box-title">發布新公告</div>
+      <div class="form-group">
+        <label>公告標題</label>
+        <input type="text" id="newAnnTitle">
+      </div>
+      <div class="form-group">
+        <label>公告內容</label>
+        <textarea id="newAnnContent" rows="4"></textarea>
+      </div>
+      <button type="button" id="addAnnBtn">發布公告</button>
+    </div>
+
+    <div class="box">
+      <div class="box-title">已發布公告</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>發布時間</th><th>標題</th><th>內容</th><th>操作</th></tr></thead>
+          <tbody id="adminAnnBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. 人員帳號管理 -->
+  <section id="tabUsers" class="tab-panel hidden">
+    <div class="box">
+      <div class="box-title">新增學生 / 管理員帳號</div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px;">
+        <input type="text" id="uId" placeholder="學號 (必填)">
+        <input type="text" id="uName" placeholder="姓名 (必填)">
+        <input type="text" id="uClass" placeholder="班級 (填「管理員」具後台權限)">
+        <input type="text" id="uClub" placeholder="社團 (選填)">
+        <input type="text" id="uPwd" placeholder="預設密碼 (留空則需自行開通)">
+      </div>
+      <button type="button" id="addUserBtn">建立帳號</button>
+    </div>
+
+    <div class="box">
+      <div class="box-title">現有人員名單</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>學號</th><th>姓名</th><th>班級</th><th>社團</th><th>開通狀態</th><th>操作</th></tr></thead>
+          <tbody id="adminUsersBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. 問題回報處理 -->
+  <section id="tabReports" class="tab-panel hidden">
+    <div class="box">
+      <div class="box-title">學生問題回報列表</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>時間 / 學生</th><th>類型 / 主旨</th><th>詳細說明</th><th>處理狀態</th></tr></thead>
+          <tbody id="adminReportsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script>
+  // 權限守門員
+  window.addEventListener("DOMContentLoaded", async () => {
+    if (!Auth.isAdmin()) {
+      alert("權限不足，僅限管理員進入。");
+      location.href = "index.html";
+      return;
+    }
+    const u = Auth.getUser();
+    document.getElementById("adminInfo").textContent = `管理員：${u.name}`;
+
+    // 頁籤切換
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.remove("hidden");
+      });
+    });
+
+    await Promise.all([
+      loadAllSubmissions(),
+      loadAdminSchedules(),
+      loadAdminAnnouncements(),
+      loadAdminUsers(),
+      loadAdminReports()
+    ]);
+  });
+
+  // 1. 繳交紀錄與解鎖
+  async function loadAllSubmissions() {
+    const tbody = document.getElementById("adminSubBody");
+    const list = await apiGet("getSubmissions");
+    if (!Array.isArray(list) || list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5">尚無繳交紀錄</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.reverse().map(s => `
+      <tr>
+        <td>${s.task}</td>
+        <td>${s.className} / ${s.studentId} / ${s.studentName}</td>
+        <td>${s.url ? `<a href="${s.url}" target="_blank">${s.filename}</a>` : s.filename}</td>
+        <td>${formatDate(s.createdAt)}<br><span class="badge">${s.status}</span> ${s.rejectReason ? `(${s.rejectReason})` : ""}</td>
+        <td>
+          <button class="btn-outline btn-sm" onclick="rejectSub(${s.id})">退件</button>
+          <button class="btn-outline btn-sm" onclick="deleteSub(${s.id})">徹底刪除</button>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  async function rejectSub(id) {
+    const reason = prompt("請輸入退件原因（將顯示給學生）：");
+    if (reason === null) return;
+    const res = await apiPost("rejectSubmission", { id, rejectReason: reason });
+    alert(res.message);
+    if (res.success) loadAllSubmissions();
+  }
+
+  async function deleteSub(id) {
+    if (!confirm("確定要徹底刪除此筆紀錄與雲端檔案嗎？")) return;
+    const res = await apiPost("deleteSubmission", { id });
+    alert(res.message);
+    if (res.success) loadAllSubmissions();
+  }
+
+  document.getElementById("grantUnlockBtn").addEventListener("click", async () => {
+    const targetStudentId = document.getElementById("unlockStudentId").value.trim();
+    const task = document.getElementById("unlockTaskSelect").value;
+    if (!targetStudentId || !task) return alert("請填寫學號並選擇項目");
+    const res = await apiPost("addUnlock", { targetStudentId, task });
+    alert(res.message);
+  });
+
+  // 2. 時程管理
+  async function loadAdminSchedules() {
+    const list = await apiGet("getSchedule");
+    const tbody = document.getElementById("adminSchedBody");
+    const unlockSel = document.getElementById("unlockTaskSelect");
+    unlockSel.innerHTML = '<option value="">-- 選擇解鎖項目 --</option>';
+
+    tbody.innerHTML = list.map(s => {
+      unlockSel.innerHTML += `<option value="${s.task}">${s.task}</option>`;
+      return `
+        <tr>
+          <td>${s.task}</td>
+          <td>${formatDate(s.deadline)}</td>
+          <td>${s.note || "-"}</td>
+          <td><button class="btn-outline btn-sm" onclick="delSched(${s.id})">刪除</button></td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  document.getElementById("addSchedBtn").addEventListener("click", async () => {
+    const task = document.getElementById("newSchedTask").value.trim();
+    const deadline = document.getElementById("newSchedDeadline").value;
+    const note = document.getElementById("newSchedNote").value.trim();
+    if (!task || !deadline) return alert("請填寫項目名稱與截止時間");
+    const res = await apiPost("addSchedule", { task, deadline, note });
+    alert(res.message);
+    if (res.success) loadAdminSchedules();
+  });
+
+  async function delSched(id) {
+    if (!confirm("確定刪除此時程項目？")) return;
+    const res = await apiPost("deleteSchedule", { id });
+    alert(res.message);
+    if (res.success) loadAdminSchedules();
+  }
+
+  // 3. 公告管理
+  async function loadAdminAnnouncements() {
+    const list = await apiGet("getAnnouncements");
+    const tbody = document.getElementById("adminAnnBody");
+    tbody.innerHTML = list.map(a => `
+      <tr>
+        <td>${formatDate(a.createdAt)}</td>
+        <td>${a.title}</td>
+        <td>${a.content}</td>
+        <td><button class="btn-outline btn-sm" onclick="delAnn(${a.id})">刪除</button></td>
+      </tr>
+    `).join("");
+  }
+
+  document.getElementById("addAnnBtn").addEventListener("click", async () => {
+    const title = document.getElementById("newAnnTitle").value.trim();
+    const content = document.getElementById("newAnnContent").value.trim();
+    if (!title || !content) return alert("請填寫標題與內容");
+    const res = await apiPost("addAnnouncement", { title, content });
+    alert(res.message);
+    if (res.success) {
+      document.getElementById("newAnnTitle").value = "";
+      document.getElementById("newAnnContent").value = "";
+      loadAdminAnnouncements();
+    }
+  });
+
+  async function delAnn(id) {
+    if (!confirm("確定刪除此公告？")) return;
+    const res = await apiPost("deleteAnnouncement", { id });
+    alert(res.message);
+    if (res.success) loadAdminAnnouncements();
+  }
+
+  // 4. 人員管理
+  async function loadAdminUsers() {
+    const list = await apiGet("getUsers");
+    const tbody = document.getElementById("adminUsersBody");
+    tbody.innerHTML = list.map(u => `
+      <tr>
+        <td>${u.studentId}</td>
+        <td>${u.name}</td>
+        <td>${u.className}</td>
+        <td>${u.club || "-"}</td>
+        <td>${u.password ? "已開通" : "未開通"}</td>
+        <td><button class="btn-outline btn-sm" onclick="delUser('${u.studentId}')">刪除</button></td>
+      </tr>
+    `).join("");
+  }
+
+  document.getElementById("addUserBtn").addEventListener("click", async () => {
+    const payload = {
+      newStudentId: document.getElementById("uId").value.trim(),
+      name: document.getElementById("uName").value.trim(),
+      className: document.getElementById("uClass").value.trim(),
+      club: document.getElementById("uClub").value.trim(),
+      password: document.getElementById("uPwd").value.trim()
+    };
+    const res = await apiPost("addUser", payload);
+    alert(res.message);
+    if (res.success) loadAdminUsers();
+  });
+
+  async function delUser(id) {
+    if (!confirm(`確定刪除學號 ${id} 的帳號？`)) return;
+    const res = await apiPost("deleteUser", { id });
+    alert(res.message);
+    if (res.success) loadAdminUsers();
+  }
+
+  // 5. 問題回報
+  async function loadAdminReports() {
+    const list = await apiGet("getReports");
+    const tbody = document.getElementById("adminReportsBody");
+    tbody.innerHTML = list.reverse().map(r => `
+      <tr>
+        <td>${formatDate(r.createdAt)}<br>${r.className} ${r.studentName} (${r.studentId})</td>
+        <td><strong>[${r.reportType}]</strong> ${r.subject}<br><small>聯絡：${r.contact || "無"}</small></td>
+        <td>${r.description}</td>
+        <td>
+          <select onchange="updateReport(${r.id}, this.value)">
+            <option value="pending" ${r.status === "pending" ? "selected" : ""}>待處理</option>
+            <option value="processing" ${r.status === "processing" ? "selected" : ""}>處理中</option>
+            <option value="done" ${r.status === "done" ? "selected" : ""}>已結案</option>
+          </select>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  async function updateReport(id, status) {
+    const res = await apiPost("updateReportStatus", { id, status });
+    if (res.success) loadAdminReports();
+    else alert(res.message);
+  }
+</script>
+</body>
+</html>
