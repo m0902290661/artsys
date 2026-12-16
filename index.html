@@ -64,7 +64,7 @@
           <option value="">載入中...</option>
         </select>
       </div>
-      <div id="taskDetail" class="alert hidden"></div>
+      <div id="taskDetail" class="alert hidden" style="word-break: break-word;"></div>
     </section>
 
     <!-- 步驟 3：選擇檔案並繳交 -->
@@ -150,6 +150,11 @@
   // 顯示/隱藏密碼
   document.getElementById("togglePwd").addEventListener("change", function () {
     document.getElementById("password").type = this.checked ? "text" : "password";
+  });
+
+  // 支援按下 Enter 鍵直接登入
+  document.getElementById("password").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") document.getElementById("loginBtn").click();
   });
 
   // 初始化檢查登入狀態
@@ -247,6 +252,7 @@
     }
   }
 
+  // 選擇項目時顯示截止時間、備註（含自動超連結）與範本附件
   document.getElementById("taskSelect").addEventListener("change", function () {
     const val = this.value;
     const detailBox = document.getElementById("taskDetail");
@@ -259,9 +265,11 @@
     const found = scheduleList.find(s => s.task === val);
     if (found) {
       let html = `<strong>截止時間：</strong>${formatDate(found.deadline)}<br>`;
-      if (found.note) html += `<strong>項目說明：</strong>${found.note}<br>`;
+      if (found.note) {
+        html += `<strong>項目說明：</strong><span style="white-space: pre-wrap;">${linkifyText(found.note)}</span><br>`;
+      }
       if (found.attachmentUrl) {
-        html += `<strong>範本附件：</strong><a href="${found.attachmentUrl}" target="_blank">${found.attachmentName || "下載附件"}</a>`;
+        html += `<strong>範本附件：</strong><a href="${found.attachmentUrl}" target="_blank" rel="noopener noreferrer">${found.attachmentName || "下載附件"}</a>`;
       }
       detailBox.innerHTML = html;
       detailBox.classList.remove("hidden");
@@ -340,7 +348,7 @@
 
         if (res.success) {
           updateProgress(100, "你已完成繳交！");
-          showAlert(msgBox, `你已完成繳交！檔案已存檔：<a href="${res.url}" target="_blank">檢視已上傳檔案</a>`);
+          showAlert(msgBox, `你已完成繳交！檔案已存檔：<a href="${res.url}" target="_blank" rel="noopener noreferrer">檢視已上傳檔案</a>`);
           selectedFile = null;
           document.getElementById("pdfInput").value = "";
           document.getElementById("selectedFileName").textContent = "尚未選擇檔案";
@@ -382,13 +390,13 @@
         if (item.status === "revoked") {
           statusHtml = `<span class="badge">已撤銷 (${formatDate(item.revokedAt)})</span>`;
         } else if (item.status === "rejected") {
-          statusHtml = `<span class="badge">已退件</span><br><small>退件原因：${item.rejectReason || "無"}</small>`;
+          statusHtml = `<span class="badge">已退件</span><br><small>退件原因：${linkifyText(item.rejectReason) || "無"}</small>`;
           actionHtml = `<button class="btn-outline btn-sm" onclick="revokeItem(${item.id})">撤銷當前繳交並重傳</button>`;
         } else {
           actionHtml = `<button class="btn-outline btn-sm" onclick="revokeItem(${item.id})">撤銷繳交</button>`;
         }
 
-        const fileLink = item.url ? `<a href="${item.url}" target="_blank">${item.filename}</a>` : item.filename;
+        const fileLink = item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer">${item.filename}</a>` : item.filename;
 
         return `
           <tr>

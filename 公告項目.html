@@ -63,8 +63,8 @@
             <h3 style="font-size: 1.1rem; font-weight: 800;">${item.title}</h3>
             <span style="font-size: 0.85rem; color: #555;">發布時間：${formatDate(item.createdAt)} ｜ 發布人：${item.author}</span>
           </div>
-          <p style="white-space: pre-wrap; margin-bottom: 10px;">${item.content}</p>
-          ${item.attachmentUrl ? `<div><strong>附件：</strong><a href="${item.attachmentUrl}" target="_blank">${item.attachmentName || "點擊下載附件"}</a></div>` : ""}
+          <p style="white-space: pre-wrap; margin-bottom: 10px; word-break: break-word;">${linkifyText(item.content)}</p>
+          ${item.attachmentUrl ? `<div><strong>夾帶附件：</strong><a href="${item.attachmentUrl}" target="_blank" rel="noopener noreferrer">${item.attachmentName || "點擊下載附件"}</a></div>` : ""}
         </article>
       `).join("");
     } catch (e) {
@@ -84,8 +84,8 @@
         <tr>
           <td><strong>${s.task}</strong></td>
           <td>${formatDate(s.deadline)}</td>
-          <td>${s.note || "-"}</td>
-          <td>${s.attachmentUrl ? `<a href="${s.attachmentUrl}" target="_blank">${s.attachmentName || "下載"}</a>` : "-"}</td>
+          <td style="white-space: pre-wrap; word-break: break-word;">${linkifyText(s.note) || "-"}</td>
+          <td>${s.attachmentUrl ? `<a href="${s.attachmentUrl}" target="_blank" rel="noopener noreferrer">${s.attachmentName || "下載附件"}</a>` : "-"}</td>
         </tr>
       `).join("");
     } catch (e) {

@@ -58,7 +58,7 @@
     </div>
   </section>
 
-  <!-- 2. 時程項目管理 -->
+  <!-- 2. 時程項目管理（支援夾帶附件） -->
   <section id="tabSchedules" class="tab-panel hidden">
     <div class="box">
       <div class="box-title">新增歷程項目</div>
@@ -71,8 +71,12 @@
         <input type="datetime-local" id="newSchedDeadline">
       </div>
       <div class="form-group">
-        <label>備註說明</label>
-        <input type="text" id="newSchedNote" placeholder="選填">
+        <label>備註說明（支援自動識別網址超連結）</label>
+        <input type="text" id="newSchedNote" placeholder="選填，可直接貼上參考網址">
+      </div>
+      <div class="form-group">
+        <label>夾帶項目附件（選填，上限 20MB，例如範本或說明檔）</label>
+        <input type="file" id="newSchedFile" style="border: 1.5px solid #000; padding: 10px; width: 100%;">
       </div>
       <button type="button" id="addSchedBtn">新增時程</button>
     </div>
@@ -81,24 +85,28 @@
       <div class="box-title">現有時程列表</div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>項目</th><th>截止時間</th><th>備註</th><th>操作</th></tr></thead>
+          <thead><tr><th>項目</th><th>截止時間</th><th>備註</th><th>附件</th><th>操作</th></tr></thead>
           <tbody id="adminSchedBody"></tbody>
         </table>
       </div>
     </div>
   </section>
 
-  <!-- 3. 公告管理 -->
+  <!-- 3. 公告管理（支援夾帶附件與超連結） -->
   <section id="tabAnnouncements" class="tab-panel hidden">
     <div class="box">
       <div class="box-title">發布新公告</div>
       <div class="form-group">
         <label>公告標題</label>
-        <input type="text" id="newAnnTitle">
+        <input type="text" id="newAnnTitle" placeholder="請輸入公告標題">
       </div>
       <div class="form-group">
-        <label>公告內容</label>
-        <textarea id="newAnnContent" rows="4"></textarea>
+        <label>公告內容（貼上 http:// 或 https:// 網址將自動轉為超連結）</label>
+        <textarea id="newAnnContent" rows="5" placeholder="請輸入公告內文..."></textarea>
+      </div>
+      <div class="form-group">
+        <label>夾帶公告附件（選填，上限 20MB）</label>
+        <input type="file" id="newAnnFile" style="border: 1.5px solid #000; padding: 10px; width: 100%;">
       </div>
       <button type="button" id="addAnnBtn">發布公告</button>
     </div>
@@ -107,7 +115,7 @@
       <div class="box-title">已發布公告</div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>發布時間</th><th>標題</th><th>內容</th><th>操作</th></tr></thead>
+          <thead><tr><th>發布時間</th><th>標題</th><th>內容</th><th>附件</th><th>操作</th></tr></thead>
           <tbody id="adminAnnBody"></tbody>
         </table>
       </div>
@@ -155,7 +163,6 @@
 
 <script src="config.js"></script>
 <script>
-  // 權限守門員
   window.addEventListener("DOMContentLoaded", async () => {
     if (!Auth.isAdmin()) {
       alert("權限不足，僅限管理員進入。");
@@ -165,7 +172,6 @@
     const u = Auth.getUser();
     document.getElementById("adminInfo").textContent = `管理員：${u.name}`;
 
-    // 頁籤切換
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -229,7 +235,7 @@
     alert(res.message);
   });
 
-  // 2. 時程管理
+  // 2. 時程管理（含附件上傳）
   async function loadAdminSchedules() {
     const list = await apiGet("getSchedule");
     const tbody = document.getElementById("adminSchedBody");
@@ -238,11 +244,15 @@
 
     tbody.innerHTML = list.map(s => {
       unlockSel.innerHTML += `<option value="${s.task}">${s.task}</option>`;
+      const attHtml = s.attachmentUrl
+        ? `<a href="${s.attachmentUrl}" target="_blank">${s.attachmentName || "下載附件"}</a>`
+        : "-";
       return `
         <tr>
-          <td>${s.task}</td>
+          <td><strong>${s.task}</strong></td>
           <td>${formatDate(s.deadline)}</td>
-          <td>${s.note || "-"}</td>
+          <td style="white-space: pre-wrap;">${linkifyText(s.note) || "-"}</td>
+          <td>${attHtml}</td>
           <td><button class="btn-outline btn-sm" onclick="delSched(${s.id})">刪除</button></td>
         </tr>
       `;
@@ -253,48 +263,93 @@
     const task = document.getElementById("newSchedTask").value.trim();
     const deadline = document.getElementById("newSchedDeadline").value;
     const note = document.getElementById("newSchedNote").value.trim();
+    const fileInput = document.getElementById("newSchedFile");
+
     if (!task || !deadline) return alert("請填寫項目名稱與截止時間");
-    const res = await apiPost("addSchedule", { task, deadline, note });
-    alert(res.message);
-    if (res.success) loadAdminSchedules();
+
+    const btn = document.getElementById("addSchedBtn");
+    btn.disabled = true;
+    btn.textContent = "處理與上傳中...";
+
+    try {
+      const attachmentData = await readAttachmentFile(fileInput);
+      const payload = { task, deadline, note, ...(attachmentData || {}) };
+      const res = await apiPost("addSchedule", payload);
+      alert(res.message);
+      if (res.success) {
+        document.getElementById("newSchedTask").value = "";
+        document.getElementById("newSchedDeadline").value = "";
+        document.getElementById("newSchedNote").value = "";
+        fileInput.value = "";
+        await loadAdminSchedules();
+      }
+    } catch (err) {
+      alert(err.message || "新增時程失敗");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "新增時程";
+    }
   });
 
   async function delSched(id) {
-    if (!confirm("確定刪除此時程項目？")) return;
+    if (!confirm("確定刪除此時程項目？（若有附件將一併移至雲端垃圾桶）")) return;
     const res = await apiPost("deleteSchedule", { id });
     alert(res.message);
     if (res.success) loadAdminSchedules();
   }
 
-  // 3. 公告管理
+  // 3. 公告管理（含附件上傳與超連結自動識別）
   async function loadAdminAnnouncements() {
     const list = await apiGet("getAnnouncements");
     const tbody = document.getElementById("adminAnnBody");
-    tbody.innerHTML = list.map(a => `
-      <tr>
-        <td>${formatDate(a.createdAt)}</td>
-        <td>${a.title}</td>
-        <td>${a.content}</td>
-        <td><button class="btn-outline btn-sm" onclick="delAnn(${a.id})">刪除</button></td>
-      </tr>
-    `).join("");
+    tbody.innerHTML = list.map(a => {
+      const attHtml = a.attachmentUrl
+        ? `<a href="${a.attachmentUrl}" target="_blank">${a.attachmentName || "下載附件"}</a>`
+        : "-";
+      return `
+        <tr>
+          <td>${formatDate(a.createdAt)}</td>
+          <td><strong>${a.title}</strong></td>
+          <td style="white-space: pre-wrap;">${linkifyText(a.content)}</td>
+          <td>${attHtml}</td>
+          <td><button class="btn-outline btn-sm" onclick="delAnn(${a.id})">刪除</button></td>
+        </tr>
+      `;
+    }).join("");
   }
 
   document.getElementById("addAnnBtn").addEventListener("click", async () => {
     const title = document.getElementById("newAnnTitle").value.trim();
     const content = document.getElementById("newAnnContent").value.trim();
+    const fileInput = document.getElementById("newAnnFile");
+
     if (!title || !content) return alert("請填寫標題與內容");
-    const res = await apiPost("addAnnouncement", { title, content });
-    alert(res.message);
-    if (res.success) {
-      document.getElementById("newAnnTitle").value = "";
-      document.getElementById("newAnnContent").value = "";
-      loadAdminAnnouncements();
+
+    const btn = document.getElementById("addAnnBtn");
+    btn.disabled = true;
+    btn.textContent = "發布與上傳中...";
+
+    try {
+      const attachmentData = await readAttachmentFile(fileInput);
+      const payload = { title, content, ...(attachmentData || {}) };
+      const res = await apiPost("addAnnouncement", payload);
+      alert(res.message);
+      if (res.success) {
+        document.getElementById("newAnnTitle").value = "";
+        document.getElementById("newAnnContent").value = "";
+        fileInput.value = "";
+        await loadAdminAnnouncements();
+      }
+    } catch (err) {
+      alert(err.message || "發布公告失敗");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "發布公告";
     }
   });
 
   async function delAnn(id) {
-    if (!confirm("確定刪除此公告？")) return;
+    if (!confirm("確定刪除此公告？（若有附件將一併移至雲端垃圾桶）")) return;
     const res = await apiPost("deleteAnnouncement", { id });
     alert(res.message);
     if (res.success) loadAdminAnnouncements();

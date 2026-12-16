@@ -70,3 +70,48 @@ function formatDate(dateStr) {
     hour: "2-digit", minute: "2-digit", hour12: false
   });
 }
+
+/**
+ * 安全跳脫 HTML 並自動將文字中的 http/https 網址轉為超連結
+ */
+function linkifyText(text) {
+  if (!text) return "";
+  const escaped = String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+  const urlRegex = /(https?:\/\/[^\s<>"'，。、；：！？（）【】「」]+)/g;
+  return escaped.replace(urlRegex, function (url) {
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+  });
+}
+
+/**
+ * 讀取選取的檔案並轉為 GAS 附件上傳所需格式
+ */
+function readAttachmentFile(fileInput) {
+  return new Promise((resolve, reject) => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) {
+      resolve(null);
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      reject(new Error("附件檔案大小不可超過 20MB！"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve({
+        attachmentBase64: reader.result,
+        attachmentMimeType: file.type || "application/octet-stream",
+        attachmentFileName: file.name
+      });
+    };
+    reader.onerror = () => reject(new Error("讀取附件檔案失敗"));
+    reader.readAsDataURL(file);
+  });
+}
