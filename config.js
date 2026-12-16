@@ -31,14 +31,26 @@ const Auth = {
 async function apiGet(action, params = {}) {
   const url = new URL(GAS_API_URL);
   url.searchParams.append("action", action);
-  const user = Auth.getUser();
-  if (user) {
-    url.searchParams.append("studentId", user.studentId);
-    url.searchParams.append("sessionToken", Auth.getToken());
+
+  // 公開查詢不需要帶 studentId 與 sessionToken，避免網址過長或被快取干擾
+  const publicActions = ["getSchedule", "getOptions", "getAnnouncements", "authCheck"];
+  if (!publicActions.includes(action)) {
+    const user = Auth.getUser();
+    if (user) {
+      url.searchParams.append("studentId", user.studentId);
+      url.searchParams.append("sessionToken", Auth.getToken());
+    }
   }
+
   Object.keys(params).forEach(k => url.searchParams.append(k, params[k]));
 
-  const res = await fetch(url.toString(), { method: "GET" });
+  // 加上時間戳記防止瀏覽器快取舊錯誤，並明確允許跟隨 Google 302 轉址
+  url.searchParams.append("_t", Date.now());
+
+  const res = await fetch(url.toString(), {
+    method: "GET",
+    redirect: "follow"
+  });
   return await res.json();
 }
 
@@ -56,7 +68,8 @@ async function apiPost(action, payload = {}) {
   const res = await fetch(GAS_API_URL, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    redirect: "follow"
   });
   return await res.json();
 }
