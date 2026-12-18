@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>弘明美術歷程繳交系統</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="logo.png" type="png">
 </head>
 <body>
 
@@ -26,8 +27,14 @@
     <div class="step-item" id="step3Indicator"><span class="step-num">3</span> 第三步 - 繳交檔案</div>
   </div>
 
-  <!-- 步驟 1：登入區 -->
-  <section class="box" id="loginSection">
+  <!-- 載入中提示區 -->
+  <section class="box" id="loadingSection" style="text-align: center; padding: 48px 32px;">
+    <div style="font-size: 1.1rem; font-weight: 800; margin-bottom: 10px;">載入中...</div>
+    <p style="font-size: 0.9rem; color: var(--gray-dark);">正在檢查登入狀態，請稍候。</p>
+  </section>
+
+  <!-- 步驟 1：登入區（預設隱藏，檢查未登入後才顯示） -->
+  <section class="box hidden" id="loginSection">
     <div class="box-title">
       <span>登入系統</span>
       <a href="公告項目.html" style="font-size: 0.9rem;">查看公告項目 →</a>
@@ -159,16 +166,28 @@
 
   // 初始化檢查登入狀態
   window.addEventListener("DOMContentLoaded", async () => {
+    const loadingSection = document.getElementById("loadingSection");
+    const loginSection = document.getElementById("loginSection");
+
     const user = Auth.getUser();
     if (user && Auth.getToken()) {
-      const check = await apiGet("validateSession");
-      if (check.success) {
-        enterWorkspace(check.user);
-        return;
-      } else {
+      try {
+        const check = await apiGet("validateSession");
+        if (check.success) {
+          loadingSection.classList.add("hidden");
+          enterWorkspace(check.user);
+          return;
+        } else {
+          Auth.clearSession();
+        }
+      } catch (e) {
         Auth.clearSession();
       }
     }
+
+    // 未登入或驗證失敗：隱藏載入畫面，顯示登入表單
+    loadingSection.classList.add("hidden");
+    loginSection.classList.remove("hidden");
   });
 
   // 登入事件
@@ -210,6 +229,7 @@
   });
 
   async function enterWorkspace(user) {
+    document.getElementById("loadingSection").classList.add("hidden");
     document.getElementById("loginSection").classList.add("hidden");
     document.getElementById("workspaceSection").classList.remove("hidden");
     document.getElementById("logoutBtn").classList.remove("hidden");

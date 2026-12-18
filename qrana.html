@@ -3,464 +3,583 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>流量分析儀表板</title>
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Chart.js CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <!-- Inter & Noto Sans TC 系統字型 -->
+  <title>QR 流量分析後台</title>
+  <link rel="stylesheet" href="style.css">
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
-    body {
-      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      letter-spacing: -0.01em;
+    /* 針對數據總覽的補充樣式，維持 style.css 黑白極簡風格 */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      border: var(--border);
+      padding: 20px;
+      background: var(--bg);
+    }
+    .stat-label {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--gray-dark);
+      margin-bottom: 8px;
+    }
+    .stat-value {
+      font-size: 2rem;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+    }
+    .toolbar {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    .toolbar input[type="text"],
+    .toolbar select {
+      width: auto;
+      flex: 1;
+      min-width: 200px;
+    }
+    .url-cell {
+      max-width: 380px;
+      word-break: break-all;
+    }
+    .progress-inline {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .progress-inline .progress-wrap {
+      margin: 0;
+      flex: 1;
+      height: 18px;
+      min-width: 80px;
+    }
+    .progress-inline .progress-text {
+      font-size: 0.75rem;
+    }
+    .loading-row td {
+      text-align: center;
+      padding: 32px;
+      font-weight: 700;
+      color: var(--gray-dark);
+    }
+    .text-right {
+      text-align: right;
+    }
+    .text-center {
+      text-align: center;
+    }
+    .api-config-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+    }
+    .api-config-row .form-group {
+      flex: 1;
+      min-width: 260px;
+      margin-bottom: 0;
+    }
+    @media (max-width: 640px) {
+      .container {
+        max-width: 100%;
+      }
+      .api-config-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
     }
   </style>
 </head>
-<body class="bg-[#09090b] text-zinc-100 min-h-screen antialiased selection:bg-zinc-800 selection:text-white">
+<body>
 
-  <!-- 全域初始化與驗證遮罩 -->
-  <div id="loadingScreen" class="fixed inset-0 bg-[#09090b] z-[100] flex flex-col items-center justify-center transition-opacity duration-300">
-    <div class="w-10 h-10 border-4 border-zinc-800 border-t-emerald-500 rounded-full animate-spin"></div>
-    <p id="loadingText" class="mt-4 text-xs font-mono text-zinc-400">Session 驗證與數據載入中...</p>
-  </div>
-
-  <!-- 頂部極簡導覽列 -->
-  <header class="border-b border-zinc-800/80 bg-[#09090b]/80 backdrop-blur-md sticky top-0 z-50">
-    <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <div class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></div>
-        <span class="text-sm font-semibold tracking-wider text-zinc-200 uppercase">流量分析控制台</span>
-        <span id="userIdentityBadge" class="px-2 py-0.5 text-[10px] font-mono bg-zinc-800 text-zinc-400 border border-zinc-700 rounded">載入中</span>
-      </div>
-      <div class="flex items-center space-x-3">
-        <button onclick="fetchData()" class="group inline-flex items-center gap-2 text-xs font-medium text-zinc-400 hover:text-white bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 px-3.5 py-1.5 rounded-full transition-all duration-200">
-          <svg id="refreshIcon" class="w-3.5 h-3.5 transition-transform duration-500 group-hover:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-          </svg>
-          同步數據
-        </button>
-        <button onclick="logout()" class="text-xs font-medium text-red-400 hover:text-red-300 bg-red-950/30 hover:bg-red-900/40 border border-red-900/50 px-3.5 py-1.5 rounded-full transition-all duration-200">
-          登出
-        </button>
-      </div>
-    </div>
+  <header>
+    <div class="brand">QR ANALYTICS / 流量分析系統</div>
+    <nav>
+      <a href="#" id="nav-refresh">重新整理數據</a>
+      <a href="#" id="nav-export">匯出 CSV</a>
+    </nav>
   </header>
 
-  <main class="max-w-6xl mx-auto px-6 py-10 space-y-10">
+  <main class="container">
+    <!-- 系統提示訊息區 -->
+    <div id="alert-box" class="alert hidden"></div>
 
-    <!-- 數據概覽區塊 -->
-    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div class="bg-zinc-900/40 border border-zinc-800/80 p-6 rounded-2xl backdrop-blur-sm flex flex-col justify-between">
-        <span class="text-xs font-medium text-zinc-500 tracking-wider uppercase">已紀錄網址數</span>
-        <div class="mt-4 flex items-baseline justify-between">
-          <p id="statTotalUrls" class="text-4xl font-light tracking-tight text-white">0</p>
-          <span class="text-[11px] text-zinc-600 font-mono">獨立連結</span>
+    <!-- API 設定區塊 -->
+    <section class="box">
+      <div class="box-title">
+        <span>API 連線設定</span>
+        <span id="connection-badge" class="badge">待連線</span>
+      </div>
+      <div class="api-config-row">
+        <div class="form-group">
+          <label for="gas-url-input">GAS Web App 部署網址 (/exec 結尾)</label>
+          <input type="text" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec">
+        </div>
+        <button id="btn-save-load" type="button">儲存並讀取數據</button>
+      </div>
+    </section>
+
+    <!-- 頁籤切換 -->
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="overview">全部網址總覽</button>
+      <button type="button" class="tab-btn" data-tab="single">單一網址查詢</button>
+    </div>
+
+    <!-- 頁籤一：全部網址總覽 -->
+    <section id="tab-overview">
+      <!-- 數據摘要卡片 -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">追蹤網址總數</div>
+          <div class="stat-value" id="stat-total-urls">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">累計總點擊次數</div>
+          <div class="stat-value" id="stat-total-views">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">最高點擊網址次數</div>
+          <div class="stat-value" id="stat-top-views">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">最後更新時間</div>
+          <div class="stat-value" id="stat-last-sync" style="font-size: 1.1rem; line-height: 2.2;">--</div>
         </div>
       </div>
 
-      <div class="bg-zinc-900/40 border border-zinc-800/80 p-6 rounded-2xl backdrop-blur-sm flex flex-col justify-between">
-        <span class="text-xs font-medium text-zinc-500 tracking-wider uppercase">總累積瀏覽數</span>
-        <div class="mt-4 flex items-baseline justify-between">
-          <p id="statTotalViews" class="text-4xl font-light tracking-tight text-emerald-400">0</p>
-          <span class="text-[11px] text-zinc-600 font-mono">總點擊量</span>
+      <!-- 數據列表區塊 -->
+      <div class="box">
+        <div class="box-title">
+          <span>網址流量明細</span>
+          <span id="result-count" class="badge badge-solid">0 筆</span>
         </div>
-      </div>
 
-      <div class="bg-zinc-900/40 border border-zinc-800/80 p-6 rounded-2xl backdrop-blur-sm flex flex-col justify-between">
-        <span class="text-xs font-medium text-zinc-500 tracking-wider uppercase">單一最高流量</span>
-        <div class="mt-4 flex items-baseline justify-between">
-          <p id="statMaxViews" class="text-4xl font-light tracking-tight text-white">0</p>
-          <span class="text-[11px] text-zinc-600 font-mono">最高紀錄</span>
+        <div class="toolbar">
+          <input type="text" id="search-input" placeholder="搜尋目標網址或備註...">
+          <select id="sort-select">
+            <option value="views-desc">排序：點擊數（高到低）</option>
+            <option value="views-asc">排序：點擊數（低到高）</option>
+            <option value="time-desc">排序：最後存取（最新）</option>
+            <option value="time-asc">排序：最後存取（最舊）</option>
+          </select>
+          <button type="button" class="btn-outline" id="btn-refresh">重新載入</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 60px;" class="text-center">#</th>
+                <th>目標網址 (Original URL)</th>
+                <th>備註 (Note)</th>
+                <th style="width: 110px;" class="text-right">總點擊數</th>
+                <th style="width: 180px;">流量佔比</th>
+                <th style="width: 180px;">最後存取時間</th>
+                <th style="width: 100px;" class="text-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="stats-tbody">
+              <tr class="loading-row">
+                <td colspan="7">尚未載入資料，請點擊「重新載入」或「儲存並讀取數據」。</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
 
-    <!-- 中段雙欄：手動紀錄 (權限控管) 與圖表分析 -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      
-      <!-- 左側：記錄點擊表單 -->
-      <div id="manualLogContainer" class="lg:col-span-5 bg-zinc-900/30 border border-zinc-800/80 p-6 rounded-2xl flex flex-col justify-between space-y-6 relative overflow-hidden transition-all duration-300">
-        <div>
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-medium text-zinc-200 tracking-wide uppercase">手動新增／紀錄點擊</h2>
-            <span id="adminOnlyBadge" class="hidden px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded">管理員專用</span>
+    <!-- 頁籤二：單一網址查詢 -->
+    <section id="tab-single" class="hidden">
+      <div class="box">
+        <div class="box-title">
+          <span>單一網址即時查詢 (getStats)</span>
+        </div>
+        <div class="api-config-row">
+          <div class="form-group">
+            <label for="single-url-input">輸入完整目標網址</label>
+            <input type="text" id="single-url-input" placeholder="https://example.com/file.pdf">
           </div>
-          <p class="text-xs text-zinc-500 mt-1">觸發流量計數紀錄 (logAndGetUrl)</p>
+          <button type="button" id="btn-query-single">查詢統計</button>
         </div>
 
-        <!-- 鎖定狀態提示（非管理員顯示） -->
-        <div id="lockNotice" class="hidden bg-zinc-950/80 border border-zinc-800/80 p-6 rounded-xl text-center my-auto">
-          <svg class="w-8 h-8 mx-auto text-zinc-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-          </svg>
-          <p class="text-xs text-zinc-300 font-medium">手動新增功能已鎖定</p>
-          <p class="text-[11px] text-zinc-500 mt-1">僅限系統「管理員」權限操作新增紀錄</p>
-        </div>
-
-        <!-- 表單輸入區 -->
-        <div id="manualLogForm" class="space-y-4">
-          <div>
-            <label class="block text-xs font-mono text-zinc-400 mb-1.5">目標網址 (TARGET URL) *</label>
-            <input type="url" id="targetUrlInput" placeholder="https://example.com" 
-                   class="w-full bg-zinc-950 border border-zinc-800 focus:border-zinc-500 rounded-xl px-4 py-2.5 text-sm text-zinc-100 placeholder-zinc-700 outline-none transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed">
+        <div id="single-result" class="hidden" style="margin-top: 24px;">
+          <div class="table-wrap">
+            <table>
+              <tbody>
+                <tr>
+                  <th style="width: 180px;">目標網址 (Original URL)</th>
+                  <td id="res-url" class="url-cell"></td>
+                </tr>
+                <tr>
+                  <th>總點擊數 (Total Views)</th>
+                  <td id="res-views" style="font-weight: 900; font-size: 1.2rem;"></td>
+                </tr>
+                <tr>
+                  <th>最後存取時間 (Last Accessed)</th>
+                  <td id="res-last"></td>
+                </tr>
+                <tr>
+                  <th>備註 (Note)</th>
+                  <td id="res-note"></td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-
-          <div>
-            <label class="block text-xs font-mono text-zinc-400 mb-1.5">備註說明 (NOTE)</label>
-            <input type="text" id="noteInput" placeholder="例如：行銷活動 / LINE 橫幅" 
-                   class="w-full bg-zinc-950 border border-zinc-800 focus:border-zinc-500 rounded-xl px-4 py-2.5 text-sm text-zinc-100 placeholder-zinc-700 outline-none transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed">
-          </div>
-
-          <button id="submitLogBtn" onclick="logClick()" class="w-full bg-zinc-100 hover:bg-white text-zinc-950 font-medium py-2.5 rounded-xl text-xs tracking-wider uppercase transition-colors duration-200 flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
-            <span>送出點擊紀錄 (+1)</span>
-          </button>
         </div>
-      </div>
-
-      <!-- 右側：Top 5 熱門排行圖表 -->
-      <div class="lg:col-span-7 bg-zinc-900/30 border border-zinc-800/80 p-6 rounded-2xl flex flex-col justify-between">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-sm font-medium text-zinc-200 tracking-wide uppercase">前 5 大熱門連結分析</h2>
-          <span class="text-xs text-zinc-600 font-mono">長條圖</span>
-        </div>
-        <div class="relative h-56 w-full">
-          <canvas id="trafficChart"></canvas>
-        </div>
-      </div>
-
-    </section>
-
-    <!-- 下方數據明細表格 -->
-    <section class="bg-zinc-900/30 border border-zinc-800/80 rounded-2xl overflow-hidden">
-      <div class="p-6 border-b border-zinc-800/80 flex items-center justify-between">
-        <div>
-          <h2 class="text-sm font-medium text-zinc-200 tracking-wide uppercase">流量明細紀錄</h2>
-          <p class="text-xs text-zinc-500 mt-0.5">顯示目前 Google 試算表中所有儲存的目標網址與統計數據</p>
-        </div>
-        <span id="loadingStatus" class="text-xs font-mono text-zinc-500 hidden">同步數據中...</span>
-      </div>
-
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs text-zinc-400">
-          <thead class="bg-zinc-950/50 text-zinc-500 font-mono uppercase text-[10px] tracking-wider border-b border-zinc-800/80">
-            <tr>
-              <th class="px-6 py-3.5 font-normal">目標網址 (Target URL)</th>
-              <th class="px-6 py-3.5 font-normal text-center">總點擊數</th>
-              <th class="px-6 py-3.5 font-normal">最後存取時間</th>
-              <th class="px-6 py-3.5 font-normal">備註</th>
-            </tr>
-          </thead>
-          <tbody id="statsTableBody" class="divide-y divide-zinc-800/50 font-mono">
-            <tr>
-              <td colspan="4" class="px-6 py-12 text-center text-zinc-600 font-sans">請點擊右上角「同步數據」載入資料</td>
-            </tr>
-          </tbody>
-        </table>
       </div>
     </section>
-
   </main>
 
   <script>
-    let GAS_API_URL = '';
-    let currentUser = null;
-    let chartInstance = null;
-    let isAdmin = false;
+    // 預設採用與 topdf.html 相同的 GAS Web App 部署網址
+    const DEFAULT_ANALYTICS_GAS_URL = "https://script.google.com/macros/s/AKfycby6ZD9E9kjVFVqCVhUc47TOO7AMFErkMxEXhUDFWgsRElWUjP-zb7AiAVvTWyOkFq3K/exec";
+    const STORAGE_KEY = "qrana_gas_url";
 
-    // 取得驗證參數
-    function getAuthParams() {
-      return {
-        adminId: currentUser?.studentId || '',
-        studentId: currentUser?.studentId || '',
-        sessionToken: currentUser?.sessionToken || ''
-      };
+    let allStatsData = [];
+
+    const els = {
+      gasUrlInput: document.getElementById("gas-url-input"),
+      btnSaveLoad: document.getElementById("btn-save-load"),
+      connectionBadge: document.getElementById("connection-badge"),
+      alertBox: document.getElementById("alert-box"),
+      navRefresh: document.getElementById("nav-refresh"),
+      navExport: document.getElementById("nav-export"),
+      tabBtns: document.querySelectorAll(".tab-btn"),
+      tabOverview: document.getElementById("tab-overview"),
+      tabSingle: document.getElementById("tab-single"),
+      statTotalUrls: document.getElementById("stat-total-urls"),
+      statTotalViews: document.getElementById("stat-total-views"),
+      statTopViews: document.getElementById("stat-top-views"),
+      statLastSync: document.getElementById("stat-last-sync"),
+      resultCount: document.getElementById("result-count"),
+      searchInput: document.getElementById("search-input"),
+      sortSelect: document.getElementById("sort-select"),
+      btnRefresh: document.getElementById("btn-refresh"),
+      statsTbody: document.getElementById("stats-tbody"),
+      singleUrlInput: document.getElementById("single-url-input"),
+      btnQuerySingle: document.getElementById("btn-query-single"),
+      singleResult: document.getElementById("single-result"),
+      resUrl: document.getElementById("res-url"),
+      resViews: document.getElementById("res-views"),
+      resLast: document.getElementById("res-last"),
+      resNote: document.getElementById("res-note")
+    };
+
+    function getGasUrl() {
+      return els.gasUrlInput.value.trim();
     }
 
-    // URL 驗證參數夾帶器
-    function appendAuth(url) {
-      const params = new URLSearchParams(getAuthParams()).toString();
-      return url.includes('?') ? `${url}&${params}` : `${url}?${params}`;
-    }
-
-    // 強制登出
-    function forceLogout(msg) {
-      sessionStorage.removeItem('user');
-      if (msg) alert(msg);
-      window.location.href = 'login.html';
-    }
-
-    // 主動登出
-    function logout() {
-      if (!GAS_API_URL || !currentUser?.sessionToken) {
-        forceLogout();
-        return;
+    function showAlert(message, autoHideMs = 0) {
+      els.alertBox.textContent = message;
+      els.alertBox.classList.remove("hidden");
+      if (autoHideMs > 0) {
+        setTimeout(() => {
+          els.alertBox.classList.add("hidden");
+        }, autoHideMs);
       }
-      const body = new URLSearchParams({
-        action: 'logout',
-        studentId: currentUser.studentId,
-        sessionToken: currentUser.sessionToken
-      });
-      fetch(GAS_API_URL, { method: 'POST', body: body.toString() })
-        .finally(() => forceLogout());
     }
 
-    // Session 驗證 (允許一般學生與管理員)
-    function validateSession() {
-      return fetch(appendAuth(GAS_API_URL + '?action=validateSession'))
-        .then(r => r.json())
-        .then(d => {
-          if (!d.success) throw new Error(d.message || 'Session 已失效');
-          return d.user;
-        });
+    function hideAlert() {
+      els.alertBox.classList.add("hidden");
     }
 
-    // 控制手動新增區塊的鎖定/開啟
-    function applyPermissionUI() {
-      const formContainer = document.getElementById('manualLogForm');
-      const lockNotice = document.getElementById('lockNotice');
-      const adminBadge = document.getElementById('adminOnlyBadge');
-      const badge = document.getElementById('userIdentityBadge');
-      const targetUrlInput = document.getElementById('targetUrlInput');
-      const noteInput = document.getElementById('noteInput');
-      const submitBtn = document.getElementById('submitLogBtn');
-
-      badge.innerText = `${currentUser.name} (${currentUser.className || '學生'})`;
-
-      if (isAdmin) {
-        // 管理員：開啓手動新增功能
-        formContainer.classList.remove('hidden');
-        lockNotice.classList.add('hidden');
-        adminBadge.classList.remove('hidden');
-        targetUrlInput.disabled = false;
-        noteInput.disabled = false;
-        submitBtn.disabled = false;
+    function setConnectionStatus(statusText, isSolid = false) {
+      els.connectionBadge.textContent = statusText;
+      if (isSolid) {
+        els.connectionBadge.classList.add("badge-solid");
       } else {
-        // 一般學生：鎖定手動新增功能
-        formContainer.classList.add('hidden');
-        lockNotice.classList.remove('hidden');
-        adminBadge.classList.add('hidden');
-        targetUrlInput.disabled = true;
-        noteInput.disabled = true;
-        submitBtn.disabled = true;
+        els.connectionBadge.classList.remove("badge-solid");
       }
     }
 
-    // 頁面初始化
-    document.addEventListener("DOMContentLoaded", () => {
-      // 1. 本地讀取 sessionStorage
-      const userData = sessionStorage.getItem('user');
-      if (!userData) {
-        window.location.href = 'login.html';
+    function formatDateTime(value) {
+      if (!value) return "--";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return String(value);
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      const hh = String(date.getHours()).padStart(2, "0");
+      const mm = String(date.getMinutes()).padStart(2, "0");
+      const ss = String(date.getSeconds()).padStart(2, "0");
+      return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // 載入全部流量統計 (對應 流量.js 的 getAllStats)
+    async function loadAllStats() {
+      const gasUrl = getGasUrl();
+      if (!gasUrl) {
+        showAlert("請先填寫 GAS Web App 部署網址。");
         return;
       }
 
-      try {
-        currentUser = JSON.parse(userData);
-      } catch (e) {
-        window.location.href = 'login.html';
-        return;
-      }
-
-      isAdmin = (currentUser.className === "管理員");
-
-      // 2. 載入 api.json 並執行 validateSession 驗證
-      fetch('api.json')
-        .then(r => {
-          if (!r.ok) throw new Error('無法讀取系統設定檔');
-          return r.json();
-        })
-        .then(config => {
-          if (config.status === 'maintenance') {
-            window.location.href = 'fix.html';
-            return;
-          }
-          GAS_API_URL = config.gasUrl;
-          return validateSession();
-        })
-        .then(user => {
-          if (!user) return;
-          currentUser = user; 
-          isAdmin = (currentUser.className === "管理員");
-
-          // 設定 UI 權限鎖定狀態
-          applyPermissionUI();
-
-          // 載入全校流量數據
-          return fetchData();
-        })
-        .then(() => {
-          const loadingScreen = document.getElementById('loadingScreen');
-          if (loadingScreen) {
-            loadingScreen.style.opacity = '0';
-            setTimeout(() => loadingScreen.remove(), 300);
-          }
-        })
-        .catch(err => forceLogout(err.message || '驗證失敗，請重新登入'));
-    });
-
-    // 1. 抓取所有統計數據 (getAllStats)
-    async function fetchData() {
-      const loadingStatus = document.getElementById('loadingStatus');
-      const refreshIcon = document.getElementById('refreshIcon');
-      
-      loadingStatus.classList.remove('hidden');
-      refreshIcon.classList.add('animate-spin');
+      hideAlert();
+      setConnectionStatus("讀取中...", false);
+      els.statsTbody.innerHTML = `<tr class="loading-row"><td colspan="7">正在從 Google Sheets 讀取流量數據...</td></tr>`;
 
       try {
-        const response = await fetch(appendAuth(`${GAS_API_URL}?action=getAllStats`));
-        const result = await response.json();
-
-        if (result.success) {
-          renderTable(result.data);
-          renderDashboard(result.data);
-        } else {
-          console.error('Fetch error:', result.message || result.error);
+        const apiReqUrl = `${gasUrl}?action=getAllStats&_t=${Date.now()}`;
+        const response = await fetch(apiReqUrl, { method: "GET" });
+        if (!response.ok) {
+          throw new Error(`HTTP 錯誤: ${response.status}`);
         }
-      } catch (err) {
-        console.error('Network error:', err);
-      } finally {
-        loadingStatus.classList.add('hidden');
-        refreshIcon.classList.remove('animate-spin');
-      }
-    }
 
-    // 2. 手動新增點擊紀錄 (僅管理員可用)
-    async function logClick() {
-      if (!isAdmin) {
-        alert('權限不足：手動新增紀錄僅限「管理員」操作！');
-        return;
-      }
-
-      const targetUrl = document.getElementById('targetUrlInput').value.trim();
-      const note = document.getElementById('noteInput').value.trim();
-
-      if (!targetUrl) {
-        alert('請輸入目標網址 (Target URL)');
-        return;
-      }
-
-      try {
-        const queryParams = new URLSearchParams(Object.assign({}, getAuthParams(), {
-          action: 'logAndGetUrl',
-          targetUrl: targetUrl,
-          ua: navigator.userAgent,
-          note: note
-        }));
-
-        const response = await fetch(`${GAS_API_URL}?${queryParams.toString()}`);
         const result = await response.json();
-
-        if (result.success) {
-          document.getElementById('targetUrlInput').value = '';
-          document.getElementById('noteInput').value = '';
-          fetchData();
-        } else {
-          alert('紀錄失敗: ' + (result.message || result.error));
+        if (!result.success) {
+          throw new Error(result.message || result.error || "API 回傳失敗狀態");
         }
+
+        allStatsData = Array.isArray(result.data) ? result.data : [];
+        setConnectionStatus("已連線", true);
+        updateSummary(allStatsData);
+        renderTable();
       } catch (err) {
-        console.error('Click logging failed:', err);
+        console.error("讀取失敗:", err);
+        setConnectionStatus("連線失敗", false);
+        showAlert(`讀取數據失敗：${err.message}。請確認 GAS 部署權限是否設為「所有人」。`);
+        els.statsTbody.innerHTML = `<tr class="loading-row"><td colspan="7">無法取得資料，請檢查 API 網址與權限設定。</td></tr>`;
       }
     }
 
-    // 渲染明細表格
-    function renderTable(data) {
-      const tbody = document.getElementById('statsTableBody');
-      tbody.innerHTML = '';
+    function updateSummary(list) {
+      const totalUrls = list.length;
+      const totalViews = list.reduce((sum, item) => sum + (Number(item.totalViews) || 0), 0);
+      const topViews = list.reduce((max, item) => Math.max(max, Number(item.totalViews) || 0), 0);
 
-      if (!data || data.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-zinc-600 font-sans">目前尚無流量紀錄</td></tr>';
+      els.statTotalUrls.textContent = totalUrls.toLocaleString("zh-TW");
+      els.statTotalViews.textContent = totalViews.toLocaleString("zh-TW");
+      els.statTopViews.textContent = topViews.toLocaleString("zh-TW");
+      els.statLastSync.textContent = formatDateTime(new Date()).split(" ")[1];
+    }
+
+    function getFilteredAndSortedData() {
+      const keyword = els.searchInput.value.trim().toLowerCase();
+      const sortMode = els.sortSelect.value;
+
+      let filtered = allStatsData.filter(item => {
+        if (!keyword) return true;
+        const urlMatch = String(item.targetUrl || "").toLowerCase().includes(keyword);
+        const noteMatch = String(item.note || "").toLowerCase().includes(keyword);
+        return urlMatch || noteMatch;
+      });
+
+      filtered.sort((a, b) => {
+        const viewsA = Number(a.totalViews) || 0;
+        const viewsB = Number(b.totalViews) || 0;
+        const timeA = a.lastAccessed ? new Date(a.lastAccessed).getTime() : 0;
+        const timeB = b.lastAccessed ? new Date(b.lastAccessed).getTime() : 0;
+
+        switch (sortMode) {
+          case "views-asc": return viewsA - viewsB;
+          case "time-desc": return timeB - timeA;
+          case "time-asc": return timeA - timeB;
+          case "views-desc":
+          default: return viewsB - viewsA;
+        }
+      });
+
+      return filtered;
+    }
+
+    function renderTable() {
+      const rows = getFilteredAndSortedData();
+      const totalViewsAll = allStatsData.reduce((sum, item) => sum + (Number(item.totalViews) || 0), 0);
+
+      els.resultCount.textContent = `${rows.length} 筆`;
+
+      if (rows.length === 0) {
+        els.statsTbody.innerHTML = `<tr class="loading-row"><td colspan="7">查無符合條件的流量紀錄。</td></tr>`;
         return;
       }
 
-      data.forEach(item => {
-        const tr = document.createElement('tr');
-        tr.className = 'hover:bg-zinc-800/30 transition-colors duration-150';
-        
-        const formattedDate = item.lastAccessed ? new Date(item.lastAccessed).toLocaleString('zh-TW', { hour12: false }) : '-';
+      els.statsTbody.innerHTML = rows.map((item, idx) => {
+        const views = Number(item.totalViews) || 0;
+        const pct = totalViewsAll > 0 ? ((views / totalViewsAll) * 100).toFixed(1) : "0.0";
+        const safeUrl = escapeHtml(item.targetUrl);
+        const safeNote = escapeHtml(item.note || "-");
+        const formattedTime = escapeHtml(formatDateTime(item.lastAccessed));
 
-        tr.innerHTML = `
-          <td class="px-6 py-4 text-zinc-200 font-sans break-all">
-            <a href="${item.targetUrl}" target="_blank" class="hover:text-emerald-400 underline decoration-zinc-700 underline-offset-4 transition-colors">${item.targetUrl}</a>
-          </td>
-          <td class="px-6 py-4 text-center font-bold text-emerald-400">${item.totalViews}</td>
-          <td class="px-6 py-4 text-zinc-500 text-[11px]">${formattedDate}</td>
-          <td class="px-6 py-4 text-zinc-400 font-sans">${item.note || '-'}</td>
+        return `
+          <tr>
+            <td class="text-center">${idx + 1}</td>
+            <td class="url-cell">
+              <a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>
+            </td>
+            <td>${safeNote}</td>
+            <td class="text-right"><strong>${views.toLocaleString("zh-TW")}</strong></td>
+            <td>
+              <div class="progress-inline">
+                <div class="progress-wrap">
+                  <div class="progress-bar" style="width: ${pct}%;"></div>
+                  <div class="progress-text">${pct}%</div>
+                </div>
+              </div>
+            </td>
+            <td>${formattedTime}</td>
+            <td class="text-center">
+              <button type="button" class="btn-outline btn-sm" onclick="copyUrl('${safeUrl.replace(/'/g, "\'")}')">複製網址</button>
+            </td>
+          </tr>
         `;
-        tbody.appendChild(tr);
-      });
+      }).join("");
     }
 
-    // 渲染指標數據與 Chart.js 圖表
-    function renderDashboard(data) {
-      const totalUrls = data.length;
-      const totalViews = data.reduce((sum, item) => sum + (Number(item.totalViews) || 0), 0);
-      const maxViews = data.reduce((max, item) => Math.max(max, Number(item.totalViews) || 0), 0);
+    function copyUrl(url) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url)
+          .then(() => showAlert(`已複製網址：${url}`, 2500))
+          .catch(() => fallbackCopy(url));
+      } else {
+        fallbackCopy(url);
+      }
+    }
 
-      document.getElementById('statTotalUrls').textContent = totalUrls;
-      document.getElementById('statTotalViews').textContent = totalViews;
-      document.getElementById('statMaxViews').textContent = maxViews;
+    function fallbackCopy(text) {
+      const input = document.createElement("textarea");
+      input.value = text;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+      showAlert(`已複製網址：${text}`, 2500);
+    }
 
-      // Top 5 數據繪製
-      const sortedData = [...data].sort((a, b) => b.totalViews - a.totalViews).slice(0, 5);
-      const labels = sortedData.map(item => item.note ? `${item.note}` : item.targetUrl);
-      const views = sortedData.map(item => item.totalViews);
+    // 查詢單一網址統計 (對應 流量.js 的 getStats)
+    async function querySingleStats() {
+      const gasUrl = getGasUrl();
+      const targetUrl = els.singleUrlInput.value.trim();
 
-      const ctx = document.getElementById('trafficChart').getContext('2d');
-
-      if (chartInstance) {
-        chartInstance.destroy();
+      if (!gasUrl) {
+        showAlert("請先填寫 GAS Web App 部署網址。");
+        return;
+      }
+      if (!targetUrl) {
+        showAlert("請輸入要查詢的完整目標網址。");
+        return;
       }
 
-      chartInstance = new Chart(ctx, {
-        type: 'bar',
-        data: {
-          labels: labels,
-          datasets: [{
-            label: '點擊瀏覽數',
-            data: views,
-            backgroundColor: 'rgba(255, 255, 255, 0.85)',
-            hoverBackgroundColor: '#10b981',
-            borderRadius: 6,
-            barThickness: 16
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              backgroundColor: '#18181b',
-              titleColor: '#f4f4f5',
-              bodyColor: '#a1a1aa',
-              borderColor: '#27272a',
-              borderWidth: 1,
-              padding: 10,
-              displayColors: false
-            }
-          },
-          scales: {
-            y: {
-              beginAtZero: true,
-              grid: { color: 'rgba(39, 39, 42, 0.6)' },
-              ticks: { color: '#71717a', font: { family: 'Inter', size: 10 } }
-            },
-            x: {
-              grid: { display: false },
-              ticks: {
-                color: '#a1a1aa',
-                font: { family: 'Inter', size: 10 },
-                callback: function(val) {
-                  let label = this.getLabelForValue(val);
-                  return label.length > 14 ? label.substring(0, 14) + '…' : label;
-                }
-              }
-            }
-          }
+      hideAlert();
+      els.btnQuerySingle.disabled = true;
+      els.btnQuerySingle.textContent = "查詢中...";
+      els.singleResult.classList.add("hidden");
+
+      try {
+        const apiReqUrl = `${gasUrl}?action=getStats&targetUrl=${encodeURIComponent(targetUrl)}&_t=${Date.now()}`;
+        const response = await fetch(apiReqUrl, { method: "GET" });
+        if (!response.ok) {
+          throw new Error(`HTTP 錯誤: ${response.status}`);
         }
+
+        const result = await response.json();
+        if (!result.success || !result.data) {
+          throw new Error(result.message || "找不到該網址的統計紀錄");
+        }
+
+        els.resUrl.innerHTML = `<a href="${escapeHtml(result.data.targetUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.data.targetUrl)}</a>`;
+        els.resViews.textContent = (Number(result.data.totalViews) || 0).toLocaleString("zh-TW");
+        els.resLast.textContent = formatDateTime(result.data.lastAccessed);
+        els.resNote.textContent = result.data.note || "-";
+        els.singleResult.classList.remove("hidden");
+      } catch (err) {
+        showAlert(`查詢失敗：${err.message}`);
+      } finally {
+        els.btnQuerySingle.disabled = false;
+        els.btnQuerySingle.textContent = "查詢統計";
+      }
+    }
+
+    // 匯出 CSV
+    function exportCsv() {
+      if (allStatsData.length === 0) {
+        showAlert("目前無資料可匯出。", 2500);
+        return;
+      }
+
+      const headers = ["Original URL", "Total Views", "Last Accessed", "Note"];
+      const csvRows = [headers.join(",")];
+
+      getFilteredAndSortedData().forEach(item => {
+        const row = [
+          item.targetUrl || "",
+          Number(item.totalViews) || 0,
+          formatDateTime(item.lastAccessed),
+          item.note || ""
+        ].map(val => `"${String(val).replace(/"/g, '""')}"`);
+        csvRows.push(row.join(","));
+      });
+
+      const blob = new Blob(["\uFEFF" + csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `qr-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // 頁籤切換
+    function switchTab(target) {
+      els.tabBtns.forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === target);
+      });
+      els.tabOverview.classList.toggle("hidden", target !== "overview");
+      els.tabSingle.classList.toggle("hidden", target !== "single");
+    }
+
+    // 事件綁定
+    function initEvents() {
+      els.btnSaveLoad.addEventListener("click", () => {
+        const url = getGasUrl();
+        if (url) {
+          localStorage.setItem(STORAGE_KEY, url);
+        }
+        loadAllStats();
+      });
+
+      els.btnRefresh.addEventListener("click", loadAllStats);
+      els.navRefresh.addEventListener("click", (e) => {
+        e.preventDefault();
+        loadAllStats();
+      });
+      els.navExport.addEventListener("click", (e) => {
+        e.preventDefault();
+        exportCsv();
+      });
+
+      els.searchInput.addEventListener("input", renderTable);
+      els.sortSelect.addEventListener("change", renderTable);
+
+      els.tabBtns.forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      els.btnQuerySingle.addEventListener("click", querySingleStats);
+      els.singleUrlInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") querySingleStats();
       });
     }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const savedUrl = localStorage.getItem(STORAGE_KEY);
+      els.gasUrlInput.value = savedUrl || DEFAULT_ANALYTICS_GAS_URL;
+      initEvents();
+      loadAllStats();
+    });
   </script>
 </body>
 </html>
