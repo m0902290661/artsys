@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>弘明美術歷程繳交系統</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="logo.png" type="png">
+</head>
+<body>
+
+<header>
+  <div class="brand">弘明美術歷程繳交</div>
+  <nav>
+    <a href="公告項目.html">查看公告項目</a>
+    <a href="admin.html" id="adminLink" class="hidden">[ 管理員後台 ]</a>
+    <span id="userBadge" class="hidden"></span>
+    <a id="logoutBtn" class="hidden">登出</a>
+  </nav>
+</header>
+
+<main class="container">
+  <!-- 三步驟狀態列 -->
+  <div class="steps">
+    <div class="step-item active" id="step1Indicator"><span class="step-num">1</span> 第一步 - 登入</div>
+    <div class="step-item" id="step2Indicator"><span class="step-num">2</span> 第二步 - 選擇項目</div>
+    <div class="step-item" id="step3Indicator"><span class="step-num">3</span> 第三步 - 繳交檔案</div>
+  </div>
+
+  <!-- 載入中提示區 -->
+  <section class="box" id="loadingSection" style="text-align: center; padding: 48px 32px;">
+    <div style="font-size: 1.1rem; font-weight: 800; margin-bottom: 10px;">載入中...</div>
+    <p style="font-size: 0.9rem; color: var(--gray-dark);">正在檢查登入狀態，請稍候。</p>
+  </section>
+
+  <!-- 步驟 1：登入區（預設隱藏，檢查未登入後才顯示） -->
+  <section class="box hidden" id="loginSection">
+    <div class="box-title">
+      <span>登入系統</span>
+      <a href="公告項目.html" style="font-size: 0.9rem;">查看公告項目 →</a>
+    </div>
+    <div id="loginMsg" class="alert hidden"></div>
+    <div class="form-group">
+      <label for="studentId">學號</label>
+      <input type="text" id="studentId" placeholder="請輸入學號">
+    </div>
+    <div class="form-group">
+      <label for="password">密碼</label>
+      <input type="password" id="password" placeholder="請輸入密碼">
+    </div>
+    <div class="form-group">
+      <label class="checkbox-row">
+        <input type="checkbox" id="togglePwd"> 顯示密碼
+      </label>
+    </div>
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 24px;">
+      <button id="loginBtn">登入</button>
+      <a href="帳號開通.html">尚未開通帳號？請前往開通帳號</a>
+    </div>
+  </section>
+
+  <!-- 登入後操作區（步驟 2 & 3 + 個人紀錄） -->
+  <div id="workspaceSection" class="hidden">
+    
+    <!-- 步驟 2：選擇項目 -->
+    <section class="box">
+      <div class="box-title">第二步 - 請選擇繳交項目</div>
+      <div class="form-group">
+        <label for="taskSelect">歷程項目</label>
+        <select id="taskSelect">
+          <option value="">載入中...</option>
+        </select>
+      </div>
+      <div id="taskDetail" class="alert hidden" style="word-break: break-word;"></div>
+    </section>
+
+    <!-- 步驟 3：選擇檔案並繳交 -->
+    <section class="box" id="uploadSection">
+      <div class="box-title">第三步 - 請選擇檔案並繳交</div>
+      <p style="font-size: 0.9rem; margin-bottom: 14px;">格式限制：僅限 <strong>PDF</strong> 檔案，檔案大小不得超過 <strong>20MB</strong>。</p>
+      
+      <input type="file" id="pdfInput" accept="application/pdf" class="hidden">
+      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <button type="button" class="btn-outline" id="chooseFileBtn">選擇檔案</button>
+        <span id="selectedFileName" style="font-size: 0.9rem; font-weight: 600;">尚未選擇檔案</span>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-bar" id="progressBar"></div>
+        <div class="progress-text" id="progressText">進度 0%</div>
+      </div>
+
+      <button type="button" id="submitBtn" disabled>確認繳交</button>
+      <div id="uploadResultMsg" class="alert hidden" style="margin-top: 16px;"></div>
+    </section>
+
+    <!-- 我的繳交紀錄（支援撤銷與查看退件原因） -->
+    <section class="box">
+      <div class="box-title">
+        <span>已繳交內容與狀態</span>
+        <button type="button" class="btn-outline btn-sm" id="refreshMySubBtn">重新整理</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>項目</th>
+              <th>檔案名稱</th>
+              <th>繳交時間</th>
+              <th>狀態 / 備註</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="mySubmissionsBody">
+            <tr><td colspan="5">載入紀錄中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 問題回報區 -->
+    <section class="box">
+      <div class="box-title">系統問題回報 / 遲交申請說明</div>
+      <div id="reportMsg" class="alert hidden"></div>
+      <div class="form-group">
+        <label for="reportType">問題類型</label>
+        <select id="reportType">
+          <option value="檔案上傳異常">檔案上傳異常</option>
+          <option value="申請遲交解鎖">申請遲交解鎖</option>
+          <option value="帳號或基本資料錯誤">帳號或基本資料錯誤</option>
+          <option value="其他建議">其他建議</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="reportSubject">主旨</label>
+        <input type="text" id="reportSubject" placeholder="簡述問題主旨">
+      </div>
+      <div class="form-group">
+        <label for="reportContact">聯絡方式（選填）</label>
+        <input type="text" id="reportContact" placeholder="例如：分機、Email 或班級座號">
+      </div>
+      <div class="form-group">
+        <label for="reportDesc">問題說明</label>
+        <textarea id="reportDesc" rows="3" placeholder="請詳細說明您遇到的狀況..."></textarea>
+      </div>
+      <button type="button" class="btn-outline" id="sendReportBtn">送出回報</button>
+    </section>
+
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script>
+  let scheduleList = [];
+  let selectedFile = null;
+
+  // 顯示/隱藏密碼
+  document.getElementById("togglePwd").addEventListener("change", function () {
+    document.getElementById("password").type = this.checked ? "text" : "password";
+  });
+
+  // 支援按下 Enter 鍵直接登入
+  document.getElementById("password").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") document.getElementById("loginBtn").click();
+  });
+
+  // 初始化檢查登入狀態
+  window.addEventListener("DOMContentLoaded", async () => {
+    const loadingSection = document.getElementById("loadingSection");
+    const loginSection = document.getElementById("loginSection");
+
+    const user = Auth.getUser();
+    if (user && Auth.getToken()) {
+      try {
+        const check = await apiGet("validateSession");
+        if (check.success) {
+          loadingSection.classList.add("hidden");
+          enterWorkspace(check.user);
+          return;
+        } else {
+          Auth.clearSession();
+        }
+      } catch (e) {
+        Auth.clearSession();
+      }
+    }
+
+    // 未登入或驗證失敗：隱藏載入畫面，顯示登入表單
+    loadingSection.classList.add("hidden");
+    loginSection.classList.remove("hidden");
+  });
+
+  // 登入事件
+  document.getElementById("loginBtn").addEventListener("click", async () => {
+    const studentId = document.getElementById("studentId").value.trim();
+    const password = document.getElementById("password").value;
+    const msgBox = document.getElementById("loginMsg");
+
+    if (!studentId || !password) {
+      showAlert(msgBox, "請輸入學號與密碼。");
+      return;
+    }
+
+    const btn = document.getElementById("loginBtn");
+    btn.disabled = true;
+    btn.textContent = "驗證中...";
+
+    try {
+      const res = await apiPost("login", { studentId, password });
+      if (res.success) {
+        Auth.saveSession(res);
+        enterWorkspace(res.user);
+      } else {
+        showAlert(msgBox, res.message || "登入失敗");
+      }
+    } catch (e) {
+      showAlert(msgBox, "連線失敗，請檢查網路或 GAS 部署設定。");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "登入";
+    }
+  });
+
+  // 登出事件
+  document.getElementById("logoutBtn").addEventListener("click", async () => {
+    await apiPost("logout");
+    Auth.clearSession();
+    location.reload();
+  });
+
+  async function enterWorkspace(user) {
+    document.getElementById("loadingSection").classList.add("hidden");
+    document.getElementById("loginSection").classList.add("hidden");
+    document.getElementById("workspaceSection").classList.remove("hidden");
+    document.getElementById("logoutBtn").classList.remove("hidden");
+
+    const badge = document.getElementById("userBadge");
+    badge.textContent = `${user.className} / ${user.name} (${user.studentId})`;
+    badge.classList.remove("hidden");
+
+    if (user.className === "管理員") {
+      document.getElementById("adminLink").classList.remove("hidden");
+    }
+
+    setStep(2);
+    await loadSchedules();
+    await loadMySubmissions();
+  }
+
+  function setStep(stepNum) {
+    [1, 2, 3].forEach(n => {
+      const el = document.getElementById(`step${n}Indicator`);
+      if (n <= stepNum) el.classList.add("active");
+      else el.classList.remove("active");
+    });
+  }
+
+  // 載入時程項目
+  async function loadSchedules() {
+    const select = document.getElementById("taskSelect");
+    try {
+      scheduleList = await apiGet("getSchedule");
+      select.innerHTML = '<option value="">-- 請選擇要繳交的項目 --</option>';
+      scheduleList.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item.task;
+        opt.textContent = `${item.task}（截止：${formatDate(item.deadline)}）`;
+        select.appendChild(opt);
+      });
+    } catch (e) {
+      select.innerHTML = '<option value="">載入項目失敗</option>';
+    }
+  }
+
+  // 選擇項目時顯示截止時間、備註（含自動超連結）與範本附件
+  document.getElementById("taskSelect").addEventListener("change", function () {
+    const val = this.value;
+    const detailBox = document.getElementById("taskDetail");
+    if (!val) {
+      detailBox.classList.add("hidden");
+      setStep(2);
+      return;
+    }
+    setStep(3);
+    const found = scheduleList.find(s => s.task === val);
+    if (found) {
+      let html = `<strong>截止時間：</strong>${formatDate(found.deadline)}<br>`;
+      if (found.note) {
+        html += `<strong>項目說明：</strong><span style="white-space: pre-wrap;">${linkifyText(found.note)}</span><br>`;
+      }
+      if (found.attachmentUrl) {
+        html += `<strong>範本附件：</strong><a href="${found.attachmentUrl}" target="_blank" rel="noopener noreferrer">${found.attachmentName || "下載附件"}</a>`;
+      }
+      detailBox.innerHTML = html;
+      detailBox.classList.remove("hidden");
+    }
+  });
+
+  // 選擇檔案與 20MB 檢查
+  document.getElementById("chooseFileBtn").addEventListener("click", () => {
+    document.getElementById("pdfInput").click();
+  });
+
+  document.getElementById("pdfInput").addEventListener("change", function () {
+    const file = this.files[0];
+    const nameSpan = document.getElementById("selectedFileName");
+    const submitBtn = document.getElementById("submitBtn");
+
+    if (!file) {
+      selectedFile = null;
+      nameSpan.textContent = "尚未選擇檔案";
+      submitBtn.disabled = true;
+      return;
+    }
+
+    if (file.type !== "application/pdf") {
+      alert("檔案格式錯誤，僅接受 PDF 檔案！");
+      this.value = "";
+      return;
+    }
+
+    const maxBytes = 20 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      alert("檔案大小超過 20MB 上限，請壓縮後再試！");
+      this.value = "";
+      return;
+    }
+
+    selectedFile = file;
+    nameSpan.textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+    submitBtn.disabled = false;
+    updateProgress(0, "準備就緒，請點擊確認繳交");
+  });
+
+  // 上傳 PDF
+  document.getElementById("submitBtn").addEventListener("click", async () => {
+    const task = document.getElementById("taskSelect").value;
+    const msgBox = document.getElementById("uploadResultMsg");
+    if (!task) {
+      alert("請先在第二步選擇繳交項目！");
+      return;
+    }
+    if (!selectedFile) {
+      alert("請先選擇要上傳的 PDF 檔案！");
+      return;
+    }
+
+    const btn = document.getElementById("submitBtn");
+    btn.disabled = true;
+    msgBox.classList.add("hidden");
+    updateProgress(20, "讀取檔案中...");
+
+    const reader = new FileReader();
+    reader.onload = async function () {
+      updateProgress(55, "正在上傳至雲端硬碟，請勿關閉視窗...");
+      const user = Auth.getUser();
+      const customFilename = `${user.className}_${user.studentId}_${user.name}_${task}.pdf`;
+
+      try {
+        const res = await apiPost("uploadPDF", {
+          studentId: user.studentId,
+          studentName: user.name,
+          className: user.className,
+          scheduleTask: task,
+          filename: customFilename,
+          fileBase64: reader.result
+        });
+
+        if (res.success) {
+          updateProgress(100, "你已完成繳交！");
+          showAlert(msgBox, `你已完成繳交！檔案已存檔：<a href="${res.url}" target="_blank" rel="noopener noreferrer">檢視已上傳檔案</a>`);
+          selectedFile = null;
+          document.getElementById("pdfInput").value = "";
+          document.getElementById("selectedFileName").textContent = "尚未選擇檔案";
+          await loadMySubmissions();
+        } else {
+          updateProgress(0, "上傳失敗");
+          showAlert(msgBox, res.message || "上傳發生錯誤");
+          btn.disabled = false;
+        }
+      } catch (err) {
+        updateProgress(0, "網路錯誤");
+        showAlert(msgBox, "上傳失敗，請稍後再試。");
+        btn.disabled = false;
+      }
+    };
+    reader.readAsDataURL(selectedFile);
+  });
+
+  function updateProgress(percent, text) {
+    document.getElementById("progressBar").style.width = percent + "%";
+    document.getElementById("progressText").textContent = text || `進度 ${percent}%`;
+  }
+
+  // 載入個人繳交紀錄
+  document.getElementById("refreshMySubBtn").addEventListener("click", loadMySubmissions);
+
+  async function loadMySubmissions() {
+    const tbody = document.getElementById("mySubmissionsBody");
+    try {
+      const list = await apiGet("getMySubmissions");
+      if (!Array.isArray(list) || list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5">尚無任何繳交紀錄。</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.reverse().map(item => {
+        let statusHtml = '<span class="badge badge-solid">已繳交</span>';
+        let actionHtml = "-";
+
+        if (item.status === "revoked") {
+          statusHtml = `<span class="badge">已撤銷 (${formatDate(item.revokedAt)})</span>`;
+        } else if (item.status === "rejected") {
+          statusHtml = `<span class="badge">已退件</span><br><small>退件原因：${linkifyText(item.rejectReason) || "無"}</small>`;
+          actionHtml = `<button class="btn-outline btn-sm" onclick="revokeItem(${item.id})">撤銷當前繳交並重傳</button>`;
+        } else {
+          actionHtml = `<button class="btn-outline btn-sm" onclick="revokeItem(${item.id})">撤銷繳交</button>`;
+        }
+
+        const fileLink = item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer">${item.filename}</a>` : item.filename;
+
+        return `
+          <tr>
+            <td><strong>${item.task}</strong></td>
+            <td>${fileLink}</td>
+            <td>${formatDate(item.createdAt)}</td>
+            <td>${statusHtml}</td>
+            <td>${actionHtml}</td>
+          </tr>
+        `;
+      }).join("");
+    } catch (e) {
+      tbody.innerHTML = '<tr><td colspan="5">無法載入繳交紀錄。</td></tr>';
+    }
+  }
+
+  async function revokeItem(id) {
+    if (!confirm("確定要撤銷此筆繳交紀錄嗎？撤銷後雲端檔案將被刪除，您可重新上傳。")) return;
+    const res = await apiPost("revokeSubmission", { id });
+    alert(res.message);
+    if (res.success) await loadMySubmissions();
+  }
+
+  // 問題回報
+  document.getElementById("sendReportBtn").addEventListener("click", async () => {
+    const reportType = document.getElementById("reportType").value;
+    const subject = document.getElementById("reportSubject").value.trim();
+    const contact = document.getElementById("reportContact").value.trim();
+    const description = document.getElementById("reportDesc").value.trim();
+    const msgBox = document.getElementById("reportMsg");
+
+    if (!subject || !description) {
+      showAlert(msgBox, "請填寫主旨與問題說明。");
+      return;
+    }
+
+    const res = await apiPost("submitReport", { reportType, subject, contact, description });
+    showAlert(msgBox, res.message);
+    if (res.success) {
+      document.getElementById("reportSubject").value = "";
+      document.getElementById("reportDesc").value = "";
+    }
+  });
+
+  function showAlert(el, html) {
+    el.innerHTML = html;
+    el.classList.remove("hidden");
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>青綠未央 - 評語系統</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; }
+        dialog { padding: 20px; border-radius: 8px; border: 1px solid #ccc; width: 90%; max-width: 500px; }
+        .status-msg { font-size: 0.9em; font-weight: bold; margin-left: 10px; }
+        .success { color: green; }
+        .error { color: red; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; margin-bottom: 15px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f4f4f4; }
+        textarea { width: 100%; box-sizing: border-box; }
+        a { color: #0066cc; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div id="main-menu">
+        <h1>評語系統</h1>
+        <p>請選擇</p>
+        <button onclick="openQuery()">查詢</button>
+        <button onclick="openFill()">填寫</button>
+    </div>
+
+    <!-- 查詢對話框 (顯示公告與連結) -->
+    <dialog id="query-dialog">
+        <h2>公告與連結</h2>
+        <div id="query-result"></div>
+        <button onclick="closeDialogs()">關閉</button>
+    </dialog>
+
+    <!-- 填寫對話框 -->
+    <dialog id="fill-dialog">
+        <h2>填寫與修改</h2>
+        <p>驗證碼：<span id="user-greeting" class="status-msg"></span></p>
+        <input type="password" id="auth-code" oninput="checkUserRecord()" required placeholder="請輸入專屬驗證碼">
+        
+        <p>請選擇社團</p>
+        <select id="fill-club-select" onchange="checkUserRecord()"></select>
+        
+        <br><br>
+        <p>評語內容 (若今日已填寫將自動帶入)</p>
+        <textarea id="comment-text" rows="5" required></textarea>
+        <br><br>
+        <button onclick="submitForm()">儲存評語</button>
+        <button onclick="closeDialogs()">關閉</button>
+    </dialog>
+
+    <script>
+        // ★★★ 請替換為你最新部署的 GAS 網頁應用程式 URL ★★★
+        const API_URL = 'https://script.google.com/macros/s/AKfycbwv-hYvchpOtGMPk190Quachm1ZIWe76GD1nKSJ2B0u0yyWAzesnKackoD7d4jDwcWMfQ/exec';
+
+        const queryDialog = document.getElementById('query-dialog');
+        const fillDialog = document.getElementById('fill-dialog');
+
+        window.onload = function() {
+            fetch(`${API_URL}?action=getClubs`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) populateClubs(data.data);
+                })
+                .catch(error => console.error('無法取得社團名單:', error));
+        };
+
+        function populateClubs(clubs) {
+            const fillSelect = document.getElementById('fill-club-select');
+            fillSelect.innerHTML = '';
+            
+            clubs.forEach(club => {
+                fillSelect.add(new Option(club, club));
+            });
+        }
+
+        function openQuery() { 
+            queryDialog.showModal(); 
+            fetchAnnouncements();
+        }
+
+        function openFill() { 
+            fillDialog.showModal(); 
+            checkUserRecord();
+        }
+
+        function closeDialogs() { 
+            queryDialog.close(); 
+            fillDialog.close(); 
+            document.getElementById('query-result').innerHTML = ''; 
+        }
+
+        // 從「設定」工作表讀取 D、E 欄的公告與連結
+        function fetchAnnouncements() {
+            const resultDiv = document.getElementById('query-result');
+            resultDiv.innerHTML = '<p>讀取中...</p>';
+
+            fetch(`${API_URL}?action=getAnnouncements`)
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) {
+                        resultDiv.innerHTML = `<p class="error">${data.message || '讀取發生錯誤。'}</p>`;
+                        return;
+                    }
+
+                    const items = data.data;
+                    if (items.length === 0) {
+                        resultDiv.innerHTML = '<p>目前尚無公告。</p>';
+                        return;
+                    }
+                    
+                    let html = `
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 65%;">公告內容</th>
+                                    <th style="width: 35%;">相關連結</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                    `;
+                    
+                    items.forEach(item => {
+                        const titleText = item.title || '(無標題)';
+                        const linkHtml = item.link 
+                            ? `<a href="${item.link}" target="_blank" rel="noopener noreferrer">開啟連結</a>` 
+                            : '-';
+                        
+                        html += `
+                            <tr>
+                                <td>${titleText}</td>
+                                <td>${linkHtml}</td>
+                            </tr>
+                        `;
+                    });
+                    
+                    html += '</tbody></table>';
+                    resultDiv.innerHTML = html;
+                })
+                .catch(error => {
+                    resultDiv.innerHTML = '<p class="error">網路錯誤，無法讀取公告。</p>';
+                });
+        }
+
+        // 檢查驗證碼並自動帶入今日評語
+        let debounceTimer;
+        function checkUserRecord() {
+            clearTimeout(debounceTimer);
+            const code = document.getElementById('auth-code').value;
+            const club = document.getElementById('fill-club-select').value;
+            const greeting = document.getElementById('user-greeting');
+            const commentBox = document.getElementById('comment-text');
+
+            if (!code) {
+                greeting.textContent = '';
+                commentBox.value = '';
+                return;
+            }
+
+            debounceTimer = setTimeout(() => {
+                greeting.textContent = '驗證中...';
+                greeting.className = 'status-msg';
+
+                fetch(`${API_URL}?action=getUserInfo&code=${encodeURIComponent(code)}&club=${encodeURIComponent(club)}`)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            greeting.textContent = `你好，${data.userName}`;
+                            greeting.className = 'status-msg success';
+                            commentBox.value = data.todayReview || '';
+                        } else {
+                            greeting.textContent = '無效的驗證碼';
+                            greeting.className = 'status-msg error';
+                            commentBox.value = '';
+                        }
+                    }).catch(err => {
+                        greeting.textContent = '網路異常';
+                        greeting.className = 'status-msg error';
+                    });
+            }, 500);
+        }
+
+        // 送出評語
+        function submitForm() {
+            const code = document.getElementById('auth-code').value;
+            const club = document.getElementById('fill-club-select').value;
+            const comment = document.getElementById('comment-text').value;
+
+            if (!code || !comment) {
+                alert("請填寫驗證碼與評語內容！");
+                return;
+            }
+
+            fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    action: 'submitReview',
+                    code: code,
+                    club: club,
+                    comment: comment
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                alert(data.message);
+                if (data.success) {
+                    checkUserRecord();
+                }
+            })
+            .catch(error => alert('送出失敗：' + error));
+        }
+    </script>
+</body>
+</html>

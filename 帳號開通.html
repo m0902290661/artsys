@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>帳號開通 - 弘明美術歷程系統</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">弘明美術歷程繳交</div>
+  <nav>
+    <a href="index.html">← 返回登入頁面</a>
+    <a href="公告項目.html">查看公告項目</a>
+  </nav>
+</header>
+
+<main class="container" style="max-width: 540px;">
+  <section class="box">
+    <div class="box-title">首次使用 - 帳號開通</div>
+    <p style="font-size: 0.9rem; margin-bottom: 20px;">請輸入學校配發之學號並設定您的個人登入密碼（若學號不存在請聯繫管理員）。</p>
+    
+    <div id="signupMsg" class="alert hidden"></div>
+
+    <div class="form-group">
+      <label for="studentId">學號</label>
+      <input type="text" id="studentId" placeholder="請輸入學號">
+    </div>
+
+    <div class="form-group">
+      <label for="password">設定密碼</label>
+      <input type="password" id="password" placeholder="請設定密碼">
+    </div>
+
+    <div class="form-group">
+      <label for="confirmPassword">確定密碼</label>
+      <input type="password" id="confirmPassword" placeholder="請再次輸入密碼">
+    </div>
+
+    <div class="form-group">
+      <label for="captchaInput">請輸入圖形驗證碼</label>
+      <div style="display: flex; gap: 12px; align-items: center;">
+        <input type="text" id="captchaInput" placeholder="不分大小寫" style="flex: 1;">
+        <canvas id="captchaCanvas" width="130" height="46" style="border: 1.5px solid #000; cursor: pointer;" title="點擊重新產生驗證碼"></canvas>
+      </div>
+    </div>
+
+    <button type="button" id="activateBtn" style="width: 100%; margin-top: 10px;">開通帳號</button>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script>
+  let currentCaptcha = "";
+
+  function generateCaptcha() {
+    const canvas = document.getElementById("captchaCanvas");
+    const ctx = canvas.getContext("2d");
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    currentCaptcha = "";
+    for (let i = 0; i < 4; i++) {
+      currentCaptcha += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+
+    // 純白底色
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 黑色干擾線
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(Math.random() * canvas.width, Math.random() * canvas.height);
+      ctx.lineTo(Math.random() * canvas.width, Math.random() * canvas.height);
+      ctx.stroke();
+    }
+
+    // 繪製黑色驗證文字
+    ctx.fillStyle = "#000000";
+    ctx.font = "bold 24px monospace";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.translate(20 + i * 26, 24);
+      ctx.rotate((Math.random() - 0.5) * 0.4);
+      ctx.fillText(currentCaptcha[i], 0, 0);
+      ctx.restore();
+    }
+  }
+
+  document.getElementById("captchaCanvas").addEventListener("click", generateCaptcha);
+  window.addEventListener("DOMContentLoaded", generateCaptcha);
+
+  document.getElementById("activateBtn").addEventListener("click", async () => {
+    const studentId = document.getElementById("studentId").value.trim();
+    const password = document.getElementById("password").value;
+    const confirmPassword = document.getElementById("confirmPassword").value;
+    const captchaVal = document.getElementById("captchaInput").value.trim().toUpperCase();
+    const msgBox = document.getElementById("signupMsg");
+
+    if (!studentId || !password) {
+      showMsg("請完整填寫學號與密碼。");
+      return;
+    }
+    if (password !== confirmPassword) {
+      showMsg("兩次輸入的密碼不一致，請重新確認。");
+      return;
+    }
+    if (captchaVal !== currentCaptcha) {
+      showMsg("圖形驗證碼錯誤，請重新輸入。");
+      generateCaptcha();
+      document.getElementById("captchaInput").value = "";
+      return;
+    }
+
+    const btn = document.getElementById("activateBtn");
+    btn.disabled = true;
+    btn.textContent = "處理中...";
+
+    try {
+      const res = await apiPost("signup", { studentId, password });
+      showMsg(res.message);
+      if (res.success) {
+        setTimeout(() => location.href = "index.html", 1500);
+      } else {
+        generateCaptcha();
+      }
+    } catch (e) {
+      showMsg("連線失敗，請稍後再試。");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "開通帳號";
+    }
+  });
+
+  function showMsg(text) {
+    const el = document.getElementById("signupMsg");
+    el.textContent = text;
+    el.classList.remove("hidden");
+  }
+</script>
+</body>
+</html>
